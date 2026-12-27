@@ -328,6 +328,26 @@ export function advanceYear(
     }
   }
 
+  // 1b. Self-heal any vacant titles if a dynasty has living members (e.g. after Revive or legacy load)
+  for (const dyn of Object.values(map.dynasties)) {
+    const fallbackRuler = findPrimaryRulerForDynasty(map, dyn.id);
+    if (!fallbackRuler) continue;
+    const ownerIds = new Set(map.owners.filter((o) => o.dynastyId === dyn.id).map((o) => o.id));
+    for (const title of Object.values(map.titles)) {
+      const belongsToDyn =
+        ownerIds.has(title.id.replace(/^t_/, '').split('_').slice(0, 2).join('_')) ||
+        title.id.includes(`_${dyn.id.replace(/^dyn_/, '')}_`) ||
+        (title.hexKeys.length > 0 && ownerIds.has(map.tiles[title.hexKeys[0]]?.ownerId ?? ''));
+      if (belongsToDyn && (!title.holderId || !map.characters[title.holderId]?.alive)) {
+        title.holderId = fallbackRuler.id;
+        title.heirId = pickHeirId(fallbackRuler, map.characters);
+        if (!fallbackRuler.primaryTitleId) fallbackRuler.primaryTitleId = title.id;
+      }
+    }
+  }
+  const healed = syncHeldHexKeys(map);
+  map.characters = healed.characters;
+
   // 2. Annual economy & prestige calculation per dynasty
   for (const dynasty of Object.values(map.dynasties)) {
     const ruler = findPrimaryRulerForDynasty(map, dynasty.id);
@@ -701,7 +721,10 @@ export function advanceYear(
       : Object.keys(afterAi.dynasties)[0];
 
   const crisisFaction = (afterAi.factions ?? []).find(
-    (f) => f.dynastyId === focusId && f.discontent >= 82,
+    (f) =>
+      f.dynastyId === focusId &&
+      f.discontent >= 82 &&
+      (!f.pacifiedUntilYear || f.pacifiedUntilYear <= year),
   );
   if (crisisFaction && focusId) {
     const dyn = afterAi.dynasties[focusId];
@@ -753,10 +776,15 @@ export function advanceYear(
     afterAi.yearsSinceEvent = nextYearsSince;
   }
 
-  const mergedChronicle = [yearHeader, ...newEntries, ...afterAi.chronicle].slice(
-    0,
-    MAX_CHRONICLE_ENTRIES,
-  );
+  // Deduplicate chronicle entries since AI entries were bubbled into newEntries too
+  const seenChronIds = new Set<string>();
+  const mergedChronicle = [yearHeader, ...newEntries, ...afterAi.chronicle]
+    .filter((e) => {
+      if (seenChronIds.has(e.id)) return false;
+      seenChronIds.add(e.id);
+      return true;
+    })
+    .slice(0, MAX_CHRONICLE_ENTRIES);
 
   const synced = syncHeldHexKeys({
     ...afterAi,

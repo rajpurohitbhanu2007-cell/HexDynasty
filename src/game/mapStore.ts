@@ -1,6 +1,6 @@
 import { RESOURCE_MAP, STRUCTURE_MAP, TERRAIN_MAP, ZERO_YIELDS } from './catalog';
 import { seedInitialOpinions } from './diplomacy';
-import { seedDynasticData } from './dynastyData';
+import { pickHeirId, seedDynasticData, syncHeldHexKeys } from './dynastyData';
 import { getNeighborCoord, hexKey } from './hexMath';
 import {
   CURRENT_SCHEMA_VERSION,
@@ -361,38 +361,66 @@ export function deserializeMap(
           ? `Upgraded older save from schema v${incomingSchema} → v${CURRENT_SCHEMA_VERSION}.`
           : undefined;
 
+    const rawLoaded: HexMapData = {
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      settings: {
+        width: parsed.settings.width,
+        height: parsed.settings.height,
+        seed: typeof parsed.settings.seed === 'number' ? parsed.settings.seed : 1,
+        name: typeof parsed.settings.name === 'string' ? parsed.settings.name : 'Imported Map',
+        version: CURRENT_SCHEMA_VERSION,
+        currentYear,
+      },
+      tiles: normalizedTiles,
+      owners: dynData.owners,
+      dynasties: normalizedDynasties,
+      houses: dynData.houses,
+      characters: dynData.characters,
+      titles: dynData.titles,
+      chronicle,
+      alliances: Array.isArray(parsed.alliances) ? parsed.alliances : [],
+      claims: Array.isArray(parsed.claims) ? parsed.claims : [],
+      opinions:
+        parsed.opinions && typeof parsed.opinions === 'object'
+          ? parsed.opinions
+          : seedInitialOpinions(Object.keys(normalizedDynasties)),
+      schemes: Array.isArray(parsed.schemes) ? parsed.schemes : [],
+      defensivePacts: Array.isArray(parsed.defensivePacts) ? parsed.defensivePacts : [],
+      factions: Array.isArray(parsed.factions) ? parsed.factions : [],
+      grudges: Array.isArray(parsed.grudges) ? parsed.grudges : [],
+      yearsSinceEvent: typeof parsed.yearsSinceEvent === 'number' ? parsed.yearsSinceEvent : 0,
+    };
+
+    // Repair any vacant titles belonging to dynasties with living members
+    let repairedVacant = 0;
+    for (const dyn of Object.values(rawLoaded.dynasties)) {
+      const living = Object.values(rawLoaded.characters)
+        .filter((c) => c.dynastyId === dyn.id && c.alive)
+        .sort((a, b) => b.prestige - a.prestige);
+      if (living.length === 0) continue;
+      const ownerIds = new Set(rawLoaded.owners.filter((o) => o.dynastyId === dyn.id).map((o) => o.id));
+      for (const title of Object.values(rawLoaded.titles)) {
+        const belongsToDyn =
+          title.id.includes(`_${dyn.id.replace(/^dyn_/, '')}_`) ||
+          (title.hexKeys.length > 0 && ownerIds.has(rawLoaded.tiles[title.hexKeys[0]]?.ownerId ?? ''));
+        if (belongsToDyn && (!title.holderId || !rawLoaded.characters[title.holderId]?.alive)) {
+          title.holderId = living[0].id;
+          title.heirId = pickHeirId(living[0], rawLoaded.characters);
+          if (!living[0].primaryTitleId) living[0].primaryTitleId = title.id;
+          repairedVacant++;
+        }
+      }
+    }
+
+    const finalWarning =
+      repairedVacant > 0
+        ? `${warning ? `${warning} ` : ''}Repaired ${repairedVacant} vacant title(s) to living rulers.`
+        : warning;
+
     return {
       ok: true,
-      warning,
-      data: {
-        schemaVersion: CURRENT_SCHEMA_VERSION,
-        settings: {
-          width: parsed.settings.width,
-          height: parsed.settings.height,
-          seed: typeof parsed.settings.seed === 'number' ? parsed.settings.seed : 1,
-          name: typeof parsed.settings.name === 'string' ? parsed.settings.name : 'Imported Map',
-          version: CURRENT_SCHEMA_VERSION,
-          currentYear,
-        },
-        tiles: normalizedTiles,
-        owners: dynData.owners,
-        dynasties: normalizedDynasties,
-        houses: dynData.houses,
-        characters: dynData.characters,
-        titles: dynData.titles,
-        chronicle,
-        alliances: Array.isArray(parsed.alliances) ? parsed.alliances : [],
-        claims: Array.isArray(parsed.claims) ? parsed.claims : [],
-        opinions:
-          parsed.opinions && typeof parsed.opinions === 'object'
-            ? parsed.opinions
-            : seedInitialOpinions(Object.keys(normalizedDynasties)),
-        schemes: Array.isArray(parsed.schemes) ? parsed.schemes : [],
-        defensivePacts: Array.isArray(parsed.defensivePacts) ? parsed.defensivePacts : [],
-        factions: Array.isArray(parsed.factions) ? parsed.factions : [],
-        grudges: Array.isArray(parsed.grudges) ? parsed.grudges : [],
-        yearsSinceEvent: typeof parsed.yearsSinceEvent === 'number' ? parsed.yearsSinceEvent : 0,
-      },
+      warning: finalWarning,
+      data: syncHeldHexKeys(rawLoaded),
     };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Invalid JSON file.' };

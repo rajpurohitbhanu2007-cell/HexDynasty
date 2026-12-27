@@ -1,7 +1,6 @@
 import {
   CLAIM_GOLD_COST,
   CLAIM_PRESTIGE_COST,
-  adjustOpinion,
   arrangeMarriage,
   declareBorderWar,
   fabricateClaim,
@@ -12,14 +11,55 @@ import {
   startScheme,
 } from './diplomacy';
 import { getEffectiveAttributes } from './dynastyData';
-import type { ChronicleEntry, Faction, HexMapData } from './types';
+import type { Character, ChronicleEntry, Faction, Gender, HexMapData } from './types';
 
 const THREAT_COALITION_THRESHOLD = 35;
 
+const NOBLE_MALE = ['Alden', 'Bertram', 'Conrad', 'Darius', 'Ewan', 'Gideon', 'Hugh', 'Lionel', 'Miles', 'Reynold'];
+const NOBLE_FEMALE = ['Adela', 'Brigid', 'Celine', 'Eleanor', 'Gwen', 'Helena', 'Lydia', 'Margot', 'Nora', 'Rosalind'];
+
+function createLocalNobleSpouse(map: HexMapData, partner: Character, year: number): Character {
+  const gender: Gender = partner.gender === 'male' ? 'female' : 'male';
+  const pool = gender === 'male' ? NOBLE_MALE : NOBLE_FEMALE;
+  const first = pool[Math.floor(Math.random() * pool.length)];
+  const dynName = map.dynasties[partner.dynastyId]?.name ?? 'Realm';
+  const age = Math.max(18, Math.min(34, partner.age + Math.floor(Math.random() * 5) - 2));
+  const id = `chr_nob_${year}_${Math.floor(Math.random() * 1_000_000)}`;
+  return {
+    id,
+    name: `${first} of ${dynName}`,
+    age,
+    birthYear: year - age,
+    deathYear: null,
+    gender,
+    alive: true,
+    dynastyId: partner.dynastyId,
+    houseId: partner.houseId,
+    fatherId: null,
+    motherId: null,
+    spouseIds: [partner.id],
+    childIds: [],
+    attributes: {
+      martial: 6 + Math.floor(Math.random() * 6),
+      stewardship: 7 + Math.floor(Math.random() * 6),
+      intrigue: 6 + Math.floor(Math.random() * 6),
+      diplomacy: 7 + Math.floor(Math.random() * 6),
+      learning: 6 + Math.floor(Math.random() * 6),
+    },
+    traitIds: Math.random() < 0.35 ? ['patient'] : ['gregarious'],
+    primaryTitleId: null,
+    heldHexKeys: [],
+    prestige: 35,
+    piety: 20,
+    notes: `Local noble married to ${partner.name} to continue the line.`,
+  };
+}
+
 /**
- * Decay threat slightly each year, check defensive coalitions,
- * refresh succession/cadet factions, and run autonomous AI turns
- * for non-player dynasties.
+ * Decay threat each year, check defensive coalitions,
+ * refresh succession/cadet factions (with pacification cooldowns),
+ * ensure dynasties don't die out via local noble marriage fallback,
+ * and run autonomous AI turns for non-player dynasties.
  */
 export function runAutonomousAiAndFactions(
   initialMap: HexMapData,
@@ -28,19 +68,24 @@ export function runAutonomousAiAndFactions(
 ): HexMapData {
   let map = initialMap;
   const year = map.settings.currentYear;
+  const prevChronicleLen = map.chronicle.length;
 
-  // 1. Annual threat decay
+  // 1. Annual threat decay (-5/yr at peace)
   for (const d of Object.values(map.dynasties)) {
     if (d.threat > 0) {
-      d.threat = Math.max(0, d.threat - 3);
+      d.threat = Math.max(0, d.threat - 5);
     }
   }
 
   // 2. Defensive Coalition / Pact Check
   const nextPacts = [];
   for (const target of Object.values(map.dynasties)) {
+    const livingCount = Object.values(map.characters).filter(
+      (c) => c.dynastyId === target.id && c.alive,
+    ).length;
+    if (livingCount === 0) continue;
+
     if (target.threat < THREAT_COALITION_THRESHOLD) {
-      // Dissolve old pact if threat fell below 20
       const old = (map.defensivePacts ?? []).find((p) => p.targetDynastyId === target.id);
       if (old && target.threat >= 20) {
         nextPacts.push(old);
@@ -64,7 +109,7 @@ export function runAutonomousAiAndFactions(
       if (other.id === target.id) continue;
       if (members.has(other.id)) continue;
       const op = getOpinion(map, other.id, target.id);
-      if (op <= 18 || target.threat >= 55) {
+      if (op <= 18 || target.threat >= 60) {
         members.add(other.id);
       }
     }
@@ -90,10 +135,62 @@ export function runAutonomousAiAndFactions(
   }
   map.defensivePacts = nextPacts;
 
-  // 3. Autonomous AI Turns for every non-player dynasty
+  // 3. Noble Marriage Fallback (prevents global extinction across 100-300+ years)
+  for (const dyn of Object.values(map.dynasties)) {
+    const youngEligible = Object.values(map.characters).filter(
+      (c) => c.dynastyId === dyn.id && isMarriageEligible(map, c) && c.age >= 19 && c.age <= 38,
+    );
+    if (youngEligible.length === 0) continue;
+
+    // Higher odds when dynasty is running low on living heirs
+    const livingCount = Object.values(map.characters).filter(
+      (c) => c.dynastyId === dyn.id && c.alive,
+    ).length;
+    const marryChance = livingCount <= 3 ? 0.55 : dyn.id === playerDynastyId ? 0.14 : 0.25;
+    if (Math.random() >= marryChance) continue;
+
+    const bachelor = youngEligible[0];
+    // First try an accepting foreign dynasty match
+    const others = Object.values(map.dynasties).filter((d) => d.id !== dyn.id);
+    let married = false;
+    for (const other of others) {
+      const candidates = Object.values(map.characters).filter(
+        (c) => c.dynastyId === other.id && isMarriageEligible(map, c) && c.age >= 18 && c.age <= 40,
+      );
+      if (candidates.length === 0) continue;
+      const res = arrangeMarriage(map, bachelor.id, candidates[0].id);
+      if (res.ok) {
+        map = res.nextMap;
+        married = true;
+        break;
+      }
+    }
+
+    // Fallback: marry a local minor noble of their own realm so the bloodline endures
+    if (!married && livingCount <= 6) {
+      const spouse = createLocalNobleSpouse(map, bachelor, year);
+      map.characters[spouse.id] = spouse;
+      map.characters[bachelor.id].spouseIds.push(spouse.id);
+      entries.push({
+        id: `loc_mar_${year}_${bachelor.id}`,
+        year,
+        category: 'diplomacy',
+        dynastyId: dyn.id,
+        characterId: bachelor.id,
+        title: `Noble Marriage: ${bachelor.name}`,
+        detail: `${bachelor.name} wed ${spouse.name} from a local noble family to continue Dynasty ${dyn.name}.`,
+      });
+    }
+  }
+
+  // 4. Autonomous AI Turns for every non-player dynasty
   const aiDynasties = Object.values(map.dynasties).filter((d) => d.id !== playerDynastyId);
   for (const dyn of aiDynasties) {
-    const others = Object.values(map.dynasties).filter((d) => d.id !== dyn.id);
+    const ruler = findRulerForDynasty(map, dyn.id);
+    if (!ruler) continue;
+    const others = Object.values(map.dynasties).filter(
+      (d) => d.id !== dyn.id && findRulerForDynasty(map, d.id),
+    );
     if (others.length === 0) continue;
 
     // A) AI Border War on existing favorable claim
@@ -104,18 +201,17 @@ export function runAutonomousAiAndFactions(
         const res = declareBorderWar(map, myClaim.id);
         if (res.ok) {
           map = res.nextMap;
-          continue; // One major action per AI per year
+          continue;
         }
       }
     }
 
-    // B) AI Fabricate Claim on neighbor hex (spends fraction of gold/prestige)
+    // B) AI Fabricate Claim on neighbor hex
     if (
       dyn.treasury.gold >= CLAIM_GOLD_COST * 2.2 &&
       dyn.prestige >= CLAIM_PRESTIGE_COST * 2 &&
       Math.random() < 0.22
     ) {
-      // Prefer lower-opinion rival (including other AI houses!)
       const targetDyn = [...others].sort(
         (a, b) => getOpinion(map, dyn.id, a.id) - getOpinion(map, dyn.id, b.id),
       )[0];
@@ -140,18 +236,22 @@ export function runAutonomousAiAndFactions(
       }
     }
 
-    // C) AI Arrange Marriage between eligible unmarried adults
-    if (Math.random() < 0.24) {
-      const myEligible = Object.values(map.characters).filter(
-        (c) => c.dynastyId === dyn.id && isMarriageEligible(map, c),
-      );
-      if (myEligible.length > 0) {
-        const otherTarget = others[Math.floor(Math.random() * others.length)];
-        const theirEligible = Object.values(map.characters).filter(
-          (c) => c.dynastyId === otherTarget.id && isMarriageEligible(map, c),
-        );
-        if (theirEligible.length > 0) {
-          const res = arrangeMarriage(map, myEligible[0].id, theirEligible[0].id);
+    // C) AI Assassinate Scheme (ambitious/deceitful rulers targeting rivals -> enables organic Blood Grudges!)
+    const hasKill = (map.schemes ?? []).some(
+      (s) => s.ownerDynastyId === dyn.id && s.type === 'assassinate',
+    );
+    const isRuthless =
+      ruler.traitIds.includes('ambitious') ||
+      ruler.traitIds.includes('deceitful') ||
+      ruler.traitIds.includes('schemer');
+    if (!hasKill && isRuthless && Math.random() < 0.09) {
+      const rival = [...others].sort(
+        (a, b) => getOpinion(map, dyn.id, a.id) - getOpinion(map, dyn.id, b.id),
+      )[0];
+      if (rival && getOpinion(map, dyn.id, rival.id) < 15) {
+        const targetRuler = findRulerForDynasty(map, rival.id);
+        if (targetRuler) {
+          const res = startScheme(map, 'assassinate', dyn.id, targetRuler.id);
           if (res.ok) {
             map = res.nextMap;
             continue;
@@ -174,19 +274,26 @@ export function runAutonomousAiAndFactions(
     }
   }
 
-  // 4. Refresh Succession / Cadet Factions
+  // 5. Refresh Succession / Cadet Factions (respecting pacifiedUntilYear cooldowns!)
   const nextFactions: Faction[] = [];
   for (const dyn of Object.values(map.dynasties)) {
     const ruler = findRulerForDynasty(map, dyn.id);
     if (!ruler) continue;
 
-    // Look for ambitious / deceitful / cadet living kin who aren't the ruler
+    // Keep any currently pacified cooldown entries
+    const pacified = (map.factions ?? []).filter(
+      (f) => f.dynastyId === dyn.id && f.pacifiedUntilYear && f.pacifiedUntilYear > year,
+    );
+    const pacifiedLeaders = new Set(pacified.map((f) => f.leaderCharId));
+    nextFactions.push(...pacified);
+
     const rivals = Object.values(map.characters).filter(
       (c) =>
         c.dynastyId === dyn.id &&
         c.alive &&
         c.id !== ruler.id &&
         c.age >= 18 &&
+        !pacifiedLeaders.has(c.id) &&
         (c.traitIds.includes('ambitious') ||
           c.traitIds.includes('deceitful') ||
           map.houses[c.houseId]?.isCadetBranch),
@@ -197,8 +304,8 @@ export function runAutonomousAiAndFactions(
     const old = (map.factions ?? []).find((f) => f.dynastyId === dyn.id && f.leaderCharId === leader.id);
     const rulerDip = getEffectiveAttributes(ruler).diplomacy;
     const leaderInt = getEffectiveAttributes(leader).intrigue;
-    const delta = Math.round(6 + (leaderInt - rulerDip) * 1.6);
-    const discontent = Math.max(0, Math.min(100, (old?.discontent ?? 22) + delta));
+    const delta = Math.round(5 + (leaderInt - rulerDip) * 1.4);
+    const rawDiscontent = Math.max(0, (old?.discontent ?? 20) + delta);
     const strengthPct = Math.max(
       18,
       Math.min(130, Math.round(35 + rivals.length * 16 + (leader.heldHexKeys.length > 0 ? 18 : 0))),
@@ -210,11 +317,26 @@ export function runAutonomousAiAndFactions(
         ? 'claimant'
         : 'liberty';
 
-    if (discontent >= 100) {
-      // Press faction demand!
+    // For player dynasty, clamp at 95 so interactive Cadet Branch Ultimatum ALWAYS fires cleanly!
+    if (dyn.id === playerDynastyId) {
+      const clamped = Math.min(95, rawDiscontent);
+      if (clamped >= 20) {
+        nextFactions.push({
+          id: old?.id ?? `fac_${dyn.id}_${leader.id}`,
+          dynastyId: dyn.id,
+          type: factionType,
+          leaderCharId: leader.id,
+          discontent: clamped,
+          strengthPct,
+          formedYear: old?.formedYear ?? year,
+        });
+      }
+      continue;
+    }
+
+    if (rawDiscontent >= 100) {
       dyn.prestige = Math.max(0, dyn.prestige - 35);
       dyn.treasury.gold = Math.max(0, dyn.treasury.gold - 25);
-      adjustOpinion(map, dyn.id, dyn.id, 0);
       entries.push({
         id: `fac_press_${year}_${leader.id}`,
         year,
@@ -229,23 +351,31 @@ export function runAutonomousAiAndFactions(
         dynastyId: dyn.id,
         type: factionType,
         leaderCharId: leader.id,
-        discontent: 30,
+        discontent: 10,
         strengthPct,
         formedYear: old?.formedYear ?? year,
+        pacifiedUntilYear: year + 12,
       });
-    } else if (discontent >= 20) {
+    } else if (rawDiscontent >= 20) {
       nextFactions.push({
         id: old?.id ?? `fac_${dyn.id}_${leader.id}`,
         dynastyId: dyn.id,
         type: factionType,
         leaderCharId: leader.id,
-        discontent,
+        discontent: rawDiscontent,
         strengthPct,
         formedYear: old?.formedYear ?? year,
       });
     }
   }
   map.factions = nextFactions;
+
+  // Bubble newly added AI chronicle entries into `entries` so callers get accurate counts
+  const addedCount = map.chronicle.length - prevChronicleLen;
+  if (addedCount > 0) {
+    const newAiLogs = map.chronicle.slice(0, addedCount);
+    entries.push(...newAiLogs);
+  }
 
   return map;
 }

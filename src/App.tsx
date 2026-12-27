@@ -575,6 +575,28 @@ export default function App() {
           }
         }
 
+        // When reviving a character into a vacant dynasty, restore their vacant titles
+        if (nextAlive) {
+          const ownerIds = new Set(
+            prev.owners.filter((o) => o.dynastyId === char.dynastyId).map((o) => o.id),
+          );
+          for (const [tid, title] of Object.entries(nextTitles)) {
+            const belongs =
+              tid.includes(`_${char.dynastyId.replace(/^dyn_/, '')}_`) ||
+              (title.hexKeys.length > 0 && ownerIds.has(prev.tiles[title.hexKeys[0]]?.ownerId ?? ''));
+            if (belongs && (!title.holderId || !nextChars[title.holderId]?.alive)) {
+              nextTitles[tid] = {
+                ...title,
+                holderId: charId,
+                heirId: pickHeirId(nextChars[charId], nextChars),
+              };
+              if (!nextChars[charId].primaryTitleId) {
+                nextChars[charId] = { ...nextChars[charId], primaryTitleId: tid };
+              }
+            }
+          }
+        }
+
         return syncHeldHexKeys({ ...prev, characters: nextChars, titles: nextTitles });
       });
     },

@@ -158,6 +158,7 @@ export interface Faction {
   discontent: number; // 0-100
   strengthPct: number; // relative to liege levies
   formedYear: number;
+  pacifiedUntilYear?: number;
 }
 
 export interface Dynasty {

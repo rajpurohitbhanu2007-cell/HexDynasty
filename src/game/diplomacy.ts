@@ -229,7 +229,7 @@ export function fabricateClaim(
   const year = map.settings.currentYear;
   map.dynasties[claimantDynastyId].treasury.gold -= CLAIM_GOLD_COST;
   map.dynasties[claimantDynastyId].prestige -= CLAIM_PRESTIGE_COST;
-  map.dynasties[claimantDynastyId].threat = Math.min(100, (map.dynasties[claimantDynastyId].threat ?? 0) + 12);
+  map.dynasties[claimantDynastyId].threat = Math.min(100, (map.dynasties[claimantDynastyId].threat ?? 0) + 7);
   adjustOpinion(map, claimantDynastyId, targetDynastyId, -18);
 
   const claim: HexClaim = {
@@ -412,7 +412,7 @@ export function declareBorderWar(
     }
 
     atkDyn.prestige += 80;
-    atkDyn.threat = Math.min(100, (atkDyn.threat ?? 0) + 18);
+    atkDyn.threat = Math.min(100, (atkDyn.threat ?? 0) + 11);
     defDyn.prestige = Math.max(0, defDyn.prestige - 35);
     atkDyn.treasury.gold += 25;
 
@@ -485,7 +485,7 @@ export function rollInteractiveEvent(
         {
           id: 'cut_tax',
           label: 'Lower Taxes & Feed the Poor',
-          summary: '-30 Gold, +15 Food → +20 Prestige, +10 Opinion',
+          summary: '-30 Gold, -15 Food → +20 Prestige, +10 Opinion',
           effect: { gold: -30, food: -15, prestige: 20, opinionDelta: 10 },
           outcomeText: `The peasants praised ${ruler?.name ?? dyn.name}'s mercy and peace returned.`,
         },
@@ -640,8 +640,15 @@ export function applyEventChoice(
             }
           }
           map.factions = map.factions.filter((f) => f.id !== fac.id);
+          // Mark leader pacified via 15-year truce record so faction doesn't immediately respawn
+          map.factions.push({
+            ...fac,
+            discontent: 0,
+            pacifiedUntilYear: card.year + 15,
+          });
         } else if (fx.factionAction === 'buy') {
-          fac.discontent = 18;
+          fac.discontent = 10;
+          fac.pacifiedUntilYear = card.year + 10;
         } else if (fx.factionAction === 'civil_war') {
           const ruler = findRulerForDynasty(map, dyn.id);
           const rulerPower =
@@ -652,11 +659,13 @@ export function applyEventChoice(
           dyn.treasury.levies = Math.max(40, Math.round(dyn.treasury.levies * (won ? 0.85 : 0.65)));
           if (won) {
             dyn.prestige += 55;
-            map.factions = map.factions.filter((f) => f.id !== fac.id);
+            fac.discontent = 0;
+            fac.pacifiedUntilYear = card.year + 15;
           } else {
             dyn.prestige = Math.max(0, dyn.prestige - 60);
             dyn.treasury.gold = Math.max(0, dyn.treasury.gold - 30);
-            fac.discontent = 40;
+            fac.discontent = 20;
+            fac.pacifiedUntilYear = card.year + 10;
           }
           map.chronicle.unshift({
             id: `civ_${card.year}_${Math.floor(Math.random() * 99999)}`,
