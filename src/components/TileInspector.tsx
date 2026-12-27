@@ -8,8 +8,9 @@ import {
 } from '../game/catalog';
 import { FEATURE_LIST } from '../game/ruleset';
 import { CLAIM_GOLD_COST, CLAIM_PRESTIGE_COST, getOpinion } from '../game/diplomacy';
-import { TIER_COLORS, TIER_LABELS } from '../game/dynastyData';
+import { TIER_COLORS, TIER_LABELS, getPrimaryTitle } from '../game/dynastyData';
 import { computeTileYields } from '../game/mapStore';
+import { RulerPortrait } from './RulerPortrait';
 import type { HexMapData, HexTile } from '../game/types';
 
 interface TileInspectorProps {
@@ -361,17 +362,30 @@ export function TileInspector({
           const activeHolder = activeTitle?.holderId ? map.characters[activeTitle.holderId] : holder;
           if (!activeTitle) return null;
           return (
-            <div className="house-card" style={{ marginBottom: 8 }}>
-              <div style={{ fontWeight: 700, fontSize: 11.5, color: TIER_COLORS[activeTitle.tier] }}>
-                {activeTitle.name} ({TIER_LABELS[activeTitle.tier]})
-              </div>
-              <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                Holder: {activeHolder?.name ?? '—'} · Heir: {heir?.name ?? (activeTitle.heirId ? map.characters[activeTitle.heirId]?.name : '—') ?? '—'}
+            <div className="house-card mb-2">
+              <div className="row">
+                {activeHolder && (
+                  <RulerPortrait
+                    character={activeHolder}
+                    dynasty={owner?.dynastyId ? map.dynasties[owner.dynastyId] : null}
+                    house={map.houses[activeHolder.houseId] ?? null}
+                    primaryTitle={getPrimaryTitle(activeHolder, map.titles) ?? activeTitle}
+                    size="sm"
+                    showCrestBadge
+                  />
+                )}
+                <div className="min-w-0">
+                  <div className="text-bold text-sm" style={{ color: TIER_COLORS[activeTitle.tier] }}>
+                    {activeTitle.name} ({TIER_LABELS[activeTitle.tier]})
+                  </div>
+                  <div className="text-xs text-muted mt-1">
+                    Holder: {activeHolder?.name ?? '—'} · Heir: {heir?.name ?? (activeTitle.heirId ? map.characters[activeTitle.heirId]?.name : '—') ?? '—'}
+                  </div>
+                </div>
               </div>
               {activeHolder && (
                 <button
-                  className="btn btn-sm gold"
-                  style={{ marginTop: 6, width: '100%', justifyContent: 'center' }}
+                  className="btn btn-sm gold w-full mt-2"
                   onClick={() => onOpenCharacter(activeHolder.id)}
                 >
                   Open Ruler &amp; Family Tree

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { getEffectiveAttributes, getPrimaryTitle } from '../game/dynastyData';
 import { HeraldicCrest } from './HeraldicCrest';
+import { RulerPortraitSvg } from './RulerPortrait';
 import type { Character, Dynasty, House, Title } from '../game/types';
 
 interface FamilyTreeViewProps {
@@ -21,8 +22,8 @@ interface PlacedNode {
   isRuler: boolean;
 }
 
-const NODE_W = 166;
-const NODE_H = 82;
+const NODE_W = 198;
+const NODE_H = 84;
 const COUPLE_GAP = 22;
 const GROUP_GAP = 42;
 const GEN_GAP_Y = 128;
@@ -327,16 +328,29 @@ export function FamilyTreeView({
               <rect
                 x={0}
                 y={0}
-                width={6}
+                width={5}
                 height={NODE_H}
-                rx={3}
+                rx={2.5}
                 fill={house?.color ?? dynasty.color}
                 opacity={char.alive ? 1 : 0.45}
               />
 
+              {/* Procedural SVG portrait avatar */}
+              <RulerPortraitSvg
+                character={char}
+                dynasty={dynasty}
+                house={house}
+                primaryTitle={primaryTitle}
+                x={10}
+                y={18}
+                width={46}
+                height={46}
+                radius={8}
+              />
+
               {/* Status pill */}
               <text
-                x={14}
+                x={62}
                 y={17}
                 fill={isRuler ? '#f2cf72' : isHeir ? '#8ebee8' : char.alive ? '#8aa0b8' : '#6c7682'}
                 fontSize={9}
@@ -355,10 +369,10 @@ export function FamilyTreeView({
               </text>
 
               <text
-                x={NODE_W - 10}
+                x={NODE_W - 9}
                 y={17}
                 fill="#8c99a8"
-                fontSize={9.5}
+                fontSize={9}
                 textAnchor="end"
                 fontFamily="ui-monospace, monospace"
               >
@@ -367,34 +381,35 @@ export function FamilyTreeView({
 
               {/* Character Name */}
               <text
-                x={14}
+                x={62}
                 y={35}
                 fill={char.alive ? '#f2ecdc' : '#9aa4b0'}
-                fontSize={12}
+                fontSize={11.5}
                 fontWeight={700}
                 fontFamily="Georgia, serif"
               >
-                {char.name.length > 20 ? `${char.name.slice(0, 19)}…` : char.name}
+                {char.name.length > 16 ? `${char.name.slice(0, 15)}…` : char.name}
               </text>
 
-              {/* Small crest badge on corner */}
+              {/* Small crest dot on corner */}
               <circle
-                cx={NODE_W - 14}
-                cy={34}
-                r={5}
+                cx={NODE_W - 12}
+                cy={32}
+                r={4.2}
                 fill={house?.color ?? dynasty.color}
                 stroke={house?.borderColor ?? dynasty.borderColor}
-                strokeWidth={1.2}
+                strokeWidth={1.1}
                 opacity={char.alive ? 0.95 : 0.45}
               />
 
               {/* Primary title or branch subtitle */}
-              <text x={14} y={49} fill="#8a96a6" fontSize={9.5}>
-                {primaryTitle
-                  ? primaryTitle.name.slice(0, 24)
+              <text x={62} y={49} fill="#8a96a6" fontSize={9.2}>
+                {(primaryTitle
+                  ? primaryTitle.name
                   : house
                     ? house.name
-                    : dynasty.name}
+                    : dynasty.name
+                ).slice(0, 21)}
               </text>
 
               {/* Mini CK3 attribute pills */}
@@ -404,12 +419,12 @@ export function FamilyTreeView({
                 { label: 'I', val: eff.intrigue, color: '#b48ef2' },
                 { label: 'D', val: eff.diplomacy, color: '#68d391' },
               ].map((st, idx) => (
-                <g key={st.label} transform={`translate(${14 + idx * 36}, 58)`}>
-                  <rect width={32} height={16} rx={3} fill="rgba(0,0,0,0.36)" />
+                <g key={st.label} transform={`translate(${62 + idx * 32}, 58)`}>
+                  <rect width={29} height={16} rx={3} fill="rgba(0,0,0,0.38)" />
                   <text
-                    x={16}
+                    x={14.5}
                     y={11}
-                    fontSize={9}
+                    fontSize={8.5}
                     fontWeight={700}
                     textAnchor="middle"
                     fill={st.color}

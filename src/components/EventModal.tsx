@@ -1,8 +1,13 @@
-import type { ActiveEventCard, EventChoice } from '../game/types';
+import type { ActiveEventCard, Character, Dynasty, EventChoice, House, Title } from '../game/types';
+import { RulerPortrait } from './RulerPortrait';
 
 interface EventModalProps {
   event: ActiveEventCard;
   dynastyName: string;
+  character?: Character | null;
+  dynasty?: Dynasty | null;
+  house?: House | null;
+  primaryTitle?: Title | null;
   onChoose: (choice: EventChoice) => void;
 }
 
@@ -15,17 +20,37 @@ const CATEGORY_LABEL: Record<ActiveEventCard['category'], string> = {
   faction: 'Faction Crisis',
 };
 
-export function EventModal({ event, dynastyName, onChoose }: EventModalProps) {
+export function EventModal({
+  event,
+  dynastyName,
+  character,
+  dynasty,
+  house,
+  primaryTitle,
+  onChoose,
+}: EventModalProps) {
   return (
     <div className="modal-backdrop" style={{ zIndex: 120 }}>
       <div className="event-modal">
         <div className="event-header">
-          <span className="chronicle-badge" style={{ borderColor: '#f2cf72', color: '#f2cf72', width: 'auto', padding: '2px 8px' }}>
+          <span className="pill pill--gold">
             {CATEGORY_LABEL[event.category]} · Year {event.year}
           </span>
-          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Dynasty {dynastyName}</span>
+          <span className="text-sm text-muted">Dynasty {dynastyName}</span>
         </div>
-        <h3>{event.title}</h3>
+        <div className="row mb-2">
+          {character && (
+            <RulerPortrait
+              character={character}
+              dynasty={dynasty}
+              house={house}
+              primaryTitle={primaryTitle}
+              size="md"
+              showCrestBadge
+            />
+          )}
+          <h3 style={{ margin: 0 }}>{event.title}</h3>
+        </div>
         <p className="event-desc">{event.description}</p>
         <div className="event-choices">
           {event.choices.map((ch) => (

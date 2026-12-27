@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import { TERRAIN_MAP } from '../game/catalog';
-import { getAlliesForDynasty } from '../game/diplomacy';
+import { findRulerForDynasty, getAlliesForDynasty } from '../game/diplomacy';
+import { getPrimaryTitle } from '../game/dynastyData';
 import { HeraldicCrest } from './HeraldicCrest';
+import { RulerPortrait } from './RulerPortrait';
 import type { HexMapData } from '../game/types';
 
 interface LedgerPanelProps {
@@ -36,7 +38,8 @@ export function LedgerPanel({ map, onSelectDynasty }: LedgerPanelProps) {
         const sharePct = Math.round((landCount / totalLand) * 100);
         const allies = getAlliesForDynasty(map, d.id).length;
         const milestone = getRenownMilestone(d.renown);
-        return { dynasty: d, landCount, sharePct, livingMembers, allies, milestone };
+        const ruler = findRulerForDynasty(map, d.id);
+        return { dynasty: d, ruler, landCount, sharePct, livingMembers, allies, milestone };
       })
       .sort((a, b) => b.sharePct - a.sharePct || b.dynasty.renown - a.dynasty.renown);
   }, [map, totalLand]);
@@ -88,18 +91,29 @@ export function LedgerPanel({ map, onSelectDynasty }: LedgerPanelProps) {
         <div className="diplo-card panel-span-full">
           <div className="section-label">Dynasty Standings &amp; Land Share</div>
           <div className="ledger-table">
-            {standings.map(({ dynasty: d, landCount, sharePct, livingMembers, allies, milestone }) => (
+            {standings.map(({ dynasty: d, ruler, landCount, sharePct, livingMembers, allies, milestone }) => (
               <div
                 key={d.id}
                 className="ledger-row"
                 onClick={() => onSelectDynasty(d.id)}
               >
-                <div className="row" style={{ minWidth: 180 }}>
-                  <HeraldicCrest dynastyId={d.id} color={d.color} borderColor={d.borderColor} size={26} />
+                <div className="row" style={{ minWidth: 196 }}>
+                  {ruler ? (
+                    <RulerPortrait
+                      character={ruler}
+                      dynasty={d}
+                      house={map.houses[ruler.houseId] ?? null}
+                      primaryTitle={getPrimaryTitle(ruler, map.titles)}
+                      size="sm"
+                      showCrestBadge
+                    />
+                  ) : (
+                    <HeraldicCrest dynastyId={d.id} color={d.color} borderColor={d.borderColor} size={26} />
+                  )}
                   <div>
                     <div className="text-bold" style={{ fontSize: 12.5 }}>Dynasty {d.name}</div>
                     <div className="text-xs text-dim">
-                      {d.governmentTag.toUpperCase()} · {livingMembers} living
+                      {ruler ? `${ruler.name} · ` : ''}{d.governmentTag.toUpperCase()} · {livingMembers} living
                     </div>
                   </div>
                 </div>

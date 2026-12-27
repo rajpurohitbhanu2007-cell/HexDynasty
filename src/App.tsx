@@ -1145,13 +1145,23 @@ export default function App() {
         />
       )}
 
-      {activeEvent && (
-        <EventModal
-          event={activeEvent}
-          dynastyName={map.dynasties[activeEvent.dynastyId]?.name ?? 'Realm'}
-          onChoose={handleEventChoice}
-        />
-      )}
+      {activeEvent && (() => {
+        const evChar = activeEvent.characterId ? map.characters[activeEvent.characterId] ?? null : null;
+        const evDyn = map.dynasties[activeEvent.dynastyId] ?? null;
+        const evHouse = evChar ? map.houses[evChar.houseId] ?? null : null;
+        const evTitle = evChar?.primaryTitleId ? map.titles[evChar.primaryTitleId] ?? null : null;
+        return (
+          <EventModal
+            event={activeEvent}
+            dynastyName={evDyn?.name ?? 'Realm'}
+            character={evChar}
+            dynasty={evDyn}
+            house={evHouse}
+            primaryTitle={evTitle}
+            onChoose={handleEventChoice}
+          />
+        );
+      })()}
 
       {newMapModalOpen && (
         <div className="modal-backdrop" onClick={() => setNewMapModalOpen(false)}>

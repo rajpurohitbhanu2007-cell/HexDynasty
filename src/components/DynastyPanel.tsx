@@ -4,6 +4,7 @@ import { getRecentMemoriesForChar } from '../game/memory';
 import { inspectRealmModifiers } from '../game/modifiers';
 import { DEFAULT_RULESET, getDynastyRules } from '../game/ruleset';
 import { HeraldicCrest } from './HeraldicCrest';
+import { RulerPortrait } from './RulerPortrait';
 import {
   TIER_COLORS,
   TIER_LABELS,
@@ -218,27 +219,31 @@ export function DynastyPanel({
             </button>
           </div>
           <div className="brush-list">
-            {dynastyCharacters.map((c) => (
-              <button
-                key={c.id}
-                className={`brush-card ${selectedChar?.id === c.id ? 'active' : ''}`}
-                onClick={() => onSelectChar(c.id)}
-              >
-                <span
-                  className="swatch"
-                  style={{
-                    background: c.alive ? dynasty.color : '#3c434d',
-                    borderRadius: '50%',
-                  }}
-                />
-                <div className="min-w-0">
-                  <div className="brush-title">{c.name}</div>
-                  <div className="brush-meta">
-                    {c.alive ? `Age ${c.age}` : `Died ${c.deathYear}`} · {c.heldHexKeys.length} hexes
+            {dynastyCharacters.map((c) => {
+              const memberHouse = map.houses[c.houseId] ?? null;
+              const memberTitle = getPrimaryTitle(c, map.titles);
+              return (
+                <button
+                  key={c.id}
+                  className={`brush-card ${selectedChar?.id === c.id ? 'active' : ''}`}
+                  onClick={() => onSelectChar(c.id)}
+                >
+                  <RulerPortrait
+                    character={c}
+                    dynasty={dynasty}
+                    house={memberHouse}
+                    primaryTitle={memberTitle}
+                    size="xs"
+                  />
+                  <div className="min-w-0">
+                    <div className="brush-title">{c.name}</div>
+                    <div className="brush-meta">
+                      {c.alive ? `Age ${c.age}` : `Died ${c.deathYear}`} · {c.heldHexKeys.length} hexes
+                    </div>
                   </div>
-                </div>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -422,12 +427,13 @@ export function DynastyPanel({
           <>
             <div className="dock-section">
               <div className="row">
-                <HeraldicCrest
-                  dynastyId={charHouse?.dynastyId ?? dynasty.id}
-                  color={charHouse?.color ?? dynasty.color}
-                  borderColor={selectedChar.alive ? dynasty.borderColor : '#66707c'}
-                  size={44}
-                  title={charHouse?.name ?? dynasty.name}
+                <RulerPortrait
+                  character={selectedChar}
+                  dynasty={dynasty}
+                  house={charHouse}
+                  primaryTitle={primaryTitle}
+                  size="lg"
+                  showCrestBadge
                 />
                 <div className="min-w-0">
                   <div className="text-serif text-gold text-bold" style={{ fontSize: 15 }}>

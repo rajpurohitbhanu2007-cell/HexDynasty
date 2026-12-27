@@ -12,6 +12,8 @@ import {
 } from '../game/diplomacy';
 import { TERRAIN_MAP } from '../game/catalog';
 import { HeraldicCrest } from './HeraldicCrest';
+import { RulerPortrait } from './RulerPortrait';
+import { getPrimaryTitle } from '../game/dynastyData';
 import type { HexKey, HexMapData, SchemeType } from '../game/types';
 
 interface DiplomacyPanelProps {
@@ -202,12 +204,31 @@ export function DiplomacyPanel({
       {/* Center: Diplomatic Relations + Arrange Marriage */}
       <section className="diplo-center">
         <div className="dynasty-banner" style={{ borderColor: activeDyn.borderColor }}>
-          <div>
-            <div className="panel-title">
-              Diplomacy &amp; Border Wars — {activeDyn.name}
-            </div>
-            <div className="panel-subtitle">
-              Gold {activeDyn.treasury.gold} · Prestige {activeDyn.prestige} · Levies {activeDyn.treasury.levies} · Allies {allies.length}
+          <div className="row">
+            {activeRuler ? (
+              <RulerPortrait
+                character={activeRuler}
+                dynasty={activeDyn}
+                house={map.houses[activeRuler.houseId] ?? null}
+                primaryTitle={getPrimaryTitle(activeRuler, map.titles)}
+                size="md"
+                showCrestBadge
+              />
+            ) : (
+              <HeraldicCrest
+                dynastyId={activeDyn.id}
+                color={activeDyn.color}
+                borderColor={activeDyn.borderColor}
+                size={36}
+              />
+            )}
+            <div>
+              <div className="panel-title">
+                Diplomacy &amp; Border Wars — {activeDyn.name}
+              </div>
+              <div className="panel-subtitle">
+                {activeRuler ? `Ruler: ${activeRuler.name} · ` : ''}Gold {activeDyn.treasury.gold} · Prestige {activeDyn.prestige} · Levies {activeDyn.treasury.levies} · Allies {allies.length}
+              </div>
             </div>
           </div>
         </div>
@@ -220,19 +241,31 @@ export function DiplomacyPanel({
               {otherDynasties.map((d) => {
                 const op = getOpinion(map, activeDyn.id, d.id);
                 const isAlly = allies.some((a) => a.id === d.id);
+                const fRuler = findRulerForDynasty(map, d.id);
                 return (
                   <button
                     key={d.id}
                     className={`brush-card ${safeTargetId === d.id ? 'active' : ''}`}
                     onClick={() => setTargetDynId(d.id)}
                   >
-                    <HeraldicCrest
-                      dynastyId={d.id}
-                      color={d.color}
-                      borderColor={d.borderColor}
-                      size={24}
-                      title={d.name}
-                    />
+                    {fRuler ? (
+                      <RulerPortrait
+                        character={fRuler}
+                        dynasty={d}
+                        house={map.houses[fRuler.houseId] ?? null}
+                        primaryTitle={getPrimaryTitle(fRuler, map.titles)}
+                        size="sm"
+                        showCrestBadge
+                      />
+                    ) : (
+                      <HeraldicCrest
+                        dynastyId={d.id}
+                        color={d.color}
+                        borderColor={d.borderColor}
+                        size={26}
+                        title={d.name}
+                      />
+                    )}
                     <div className="flex-1">
                       <div className="brush-title row--between">
                         <span>Dynasty {d.name}</span>
@@ -307,10 +340,30 @@ export function DiplomacyPanel({
 
                 {marriagePreview && (
                   <div className="house-card mt-2">
-                    <div className="row--between text-md">
-                      <span>Acceptance Chance</span>
+                    <div className="row--between mb-2">
+                      <div className="row row--tight">
+                        {charA && (
+                          <RulerPortrait
+                            character={charA}
+                            dynasty={activeDyn}
+                            house={map.houses[charA.houseId] ?? null}
+                            primaryTitle={getPrimaryTitle(charA, map.titles)}
+                            size="sm"
+                          />
+                        )}
+                        <span className="text-xs text-gold text-bold">&amp;</span>
+                        {charB && (
+                          <RulerPortrait
+                            character={charB}
+                            dynasty={map.dynasties[safeTargetId]}
+                            house={map.houses[charB.houseId] ?? null}
+                            primaryTitle={getPrimaryTitle(charB, map.titles)}
+                            size="sm"
+                          />
+                        )}
+                      </div>
                       <strong
-                        className={`text-mono ${marriagePreview.accepted ? 'text-success' : 'text-danger'}`}
+                        className={`text-mono text-md ${marriagePreview.accepted ? 'text-success' : 'text-danger'}`}
                       >
                         {marriagePreview.score}% {marriagePreview.accepted ? '(Will Accept)' : '(Too Low)'}
                       </strong>
@@ -360,18 +413,29 @@ export function DiplomacyPanel({
               <div>
                 <div className="field">
                   <div className="field-label">Target in {map.dynasties[safeTargetId]?.name ?? 'Foreign Court'}</div>
-                  <select
-                    className="select"
-                    value={effectiveSchemeTargetId}
-                    disabled={schemeTargets.length === 0}
-                    onChange={(e) => setSchemeTargetId(e.target.value)}
-                  >
-                    {schemeTargets.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} (Age {c.age} · Int {c.attributes.intrigue} · Dip {c.attributes.diplomacy})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="row">
+                    {schemeTargetChar && (
+                      <RulerPortrait
+                        character={schemeTargetChar}
+                        dynasty={map.dynasties[schemeTargetChar.dynastyId]}
+                        house={map.houses[schemeTargetChar.houseId] ?? null}
+                        primaryTitle={getPrimaryTitle(schemeTargetChar, map.titles)}
+                        size="sm"
+                      />
+                    )}
+                    <select
+                      className="select flex-1"
+                      value={effectiveSchemeTargetId}
+                      disabled={schemeTargets.length === 0}
+                      onChange={(e) => setSchemeTargetId(e.target.value)}
+                    >
+                      {schemeTargets.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} (Age {c.age} · Int {c.attributes.intrigue} · Dip {c.attributes.diplomacy})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
                 <div className="row mt-2">
                   <button
