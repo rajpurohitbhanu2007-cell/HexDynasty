@@ -2,11 +2,14 @@
 
 A grand strategy prototype combining a **Civilization-style hexagonal grid** (tile properties, buildings, adjacency bonuses) with **Crusader Kings 3-style dynastic gameplay** (characters, houses, bloodlines, traits, governments, succession, and politics).
 
-## Current Milestone: v0.7b — Phased Turn Pipeline & Layered Tile Features
+## Current Milestone: v0.8 — Deterministic Turns, Event Registry & Conditional Modifiers
 
 Built with **Vite + React + TypeScript + HTML5 Canvas** with a headless simulation core in `src/game/`.
 
 ### Features
+- **Deterministic RNG & Turn Audit (`src/game/turnChanges.ts`, `src/game/turnManager.ts`)**: Injectable `createSeededRng(seed)` (100% reproducible 100-year runs!), centralized `resolveBelligerentSides` shared by previews & AI wars, and ephemeral in-memory `TurnChange[]` per turn (not persisted in saves).
+- **Declarative Event Registry & Hex Filters (`src/game/eventRegistry.ts`)**: Wesnoth-inspired `matchOwnedHexes` location filters (river farms, mountain mines, ports) with weighted templates and scoped `onceScope: 'dynasty' | 'ruler'` milestones (`firedEventIds` capped at 200 keys, Schema v6 safe).
+- **Conditional Modifier Gates (`src/game/modifiers.ts`, `src/game/ruleset.ts`)**: OpenRA-inspired `when` conditions (`hasAlly`, `minThreat`, `ownsStructure`, `ownsRiverHex`) making *Fortress Builders*, *Harbor Guilds*, *Silver Tongues*, and *Monastic Order* react live to map and alliance state.
 - **Phased Turn Pipeline (`src/game/turnManager.ts`)**: Explicit 6-phase macro-first annual turn runner (`age_and_repair` → `economy` → `demographics` → `intrigue` → `ai_and_factions` → `events_and_finalize`) returning structured `PhaseStats`, completely decoupled from React/Canvas.
 - **Layered Tile Features (`feature?: 'none' | 'woods' | 'wetland'`)**: Non-breaking optional tile layer (e.g., *Wooded Hills* adding `+1 Prod, +1 Defense`) evaluated via `DEFAULT_RULESET` and rendered cleanly on Canvas while staying 100% compatible with Schema v6 saves.
 - **Unified Read-Only Ruleset (`src/game/ruleset.ts`)**: Single registry aggregating terrains, features, resources, structures (with typed modifier rules), traits, **governments** (with active modifiers & map colors), and **bloodline legacies** (with active modifiers), validated by `validateRuleset()`. Never serialized into save files.

@@ -289,8 +289,17 @@ export const LEGACY_LIST: LegacyDef[] = [
   {
     id: 'Fortress Builders',
     label: 'Fortress Builders',
-    summary: '+6% Levies from garrisoned stoneworks.',
-    rules: [{ kind: 'realm_pct', target: 'dynasty', metric: 'levyModifierPct', amount: 6, label: 'Fortress Builders' }],
+    summary: '+6% Levies when holding at least one Castle Keep.',
+    rules: [
+      {
+        kind: 'realm_pct',
+        target: 'dynasty',
+        metric: 'levyModifierPct',
+        amount: 6,
+        label: 'Fortress Builders',
+        when: { ownsStructure: 'castle' },
+      },
+    ],
   },
   {
     id: 'Line of Wardens',
@@ -325,20 +334,47 @@ export const LEGACY_LIST: LegacyDef[] = [
   {
     id: 'Harbor Guilds',
     label: 'Harbor Guilds',
-    summary: '+12% Gold Income from coastal trade.',
-    rules: [{ kind: 'realm_pct', target: 'dynasty', metric: 'goldIncomePct', amount: 12, label: 'Harbor Guilds' }],
+    summary: '+12% Gold Income when controlling a Harbor Port.',
+    rules: [
+      {
+        kind: 'realm_pct',
+        target: 'dynasty',
+        metric: 'goldIncomePct',
+        amount: 12,
+        label: 'Harbor Guilds',
+        when: { ownsStructure: 'port' },
+      },
+    ],
   },
   {
     id: 'Silver Tongues',
     label: 'Silver Tongues',
-    summary: '+8% Prestige from diplomatic prestige.',
-    rules: [{ kind: 'realm_pct', target: 'dynasty', metric: 'prestigePct', amount: 8, label: 'Silver Tongues' }],
+    summary: '+8% Prestige while holding an active Alliance.',
+    rules: [
+      {
+        kind: 'realm_pct',
+        target: 'dynasty',
+        metric: 'prestigePct',
+        amount: 8,
+        label: 'Silver Tongues',
+        when: { hasAlly: true },
+      },
+    ],
   },
   {
     id: 'Monastic Order',
     label: 'Monastic Order',
-    summary: '+12% Dev Growth from abbey libraries.',
-    rules: [{ kind: 'realm_pct', target: 'dynasty', metric: 'devGrowthPct', amount: 12, label: 'Monastic Order' }],
+    summary: '+12% Dev Growth when controlling a Temple.',
+    rules: [
+      {
+        kind: 'realm_pct',
+        target: 'dynasty',
+        metric: 'devGrowthPct',
+        amount: 12,
+        label: 'Monastic Order',
+        when: { ownsStructure: 'temple' },
+      },
+    ],
   },
   {
     id: 'Sacred Bloodline',

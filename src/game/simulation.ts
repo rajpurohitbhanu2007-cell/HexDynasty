@@ -1,4 +1,4 @@
-import { adjustOpinion, computeSchemeChance } from './diplomacy';
+import { adjustOpinion, computeSchemeChance, getAlliesForDynasty } from './diplomacy';
 import {
   TIER_LABELS,
   TIER_ORDER,
@@ -8,14 +8,16 @@ import {
   syncHeldHexKeys,
 } from './dynastyData';
 import { computeTileYields } from './mapStore';
-import { evaluateRealmModifiers } from './modifiers';
+import { evaluateRealmModifiers, type ModifierContext } from './modifiers';
 import { getDynastyRules } from './ruleset';
+import type { RngFn, TurnChange } from './turnChanges';
 import type {
   Character,
   ChronicleCategory,
   ChronicleEntry,
   Gender,
   HexMapData,
+  StructureType,
   Title,
 } from './types';
 
@@ -65,8 +67,8 @@ const FEMALE_NAMES = [
   'Ysolda',
 ];
 
-function makeId(prefix: string, year: number): string {
-  return `${prefix}_${year}_${Math.floor(Math.random() * 1_000_000)}`;
+function makeId(prefix: string, year: number, rng: RngFn = Math.random): string {
+  return `${prefix}_${year}_${Math.floor(rng() * 1_000_000)}`;
 }
 
 function logEntry(
@@ -76,9 +78,10 @@ function logEntry(
   title: string,
   detail: string,
   refs?: { dynastyId?: string; characterId?: string; hexKey?: string },
+  rng: RngFn = Math.random,
 ): void {
   entries.push({
-    id: makeId('chrlog', year),
+    id: makeId('chrlog', year, rng),
     year,
     category,
     title,
@@ -89,20 +92,9 @@ function logEntry(
   });
 }
 
-function mortalityChanceForAge(age: number): number {
-  if (age < 16) return 0.004;
-  if (age < 30) return 0.005;
-  if (age < 45) return 0.011;
-  if (age < 60) return 0.028;
-  if (age < 70) return 0.075;
-  if (age < 80) return 0.16;
-  if (age < 88) return 0.30;
-  return 0.50;
-}
-
-function deathCauseForAge(age: number): string {
+function deathCauseForAge(age: number, rng: RngFn = Math.random): string {
   if (age >= 65) return 'natural causes and old age';
-  const r = Math.random();
+  const r = rng();
   if (r < 0.4) return 'a sudden fever';
   if (r < 0.65) return 'a harsh winter illness';
   if (r < 0.85) return 'a hunting accident';
@@ -165,6 +157,17 @@ function pickFallbackSuccessor(
     .filter((c) => c.alive && c.dynastyId === deceased.dynastyId && c.id !== deceased.id)
     .sort((a, b) => a.birthYear - b.birthYear);
   return kin[0] ?? null;
+}
+
+function mortalityChanceForAge(age: number): number {
+  if (age < 16) return 0.004;
+  if (age < 30) return 0.005;
+  if (age < 45) return 0.011;
+  if (age < 60) return 0.028;
+  if (age < 70) return 0.075;
+  if (age < 80) return 0.16;
+  if (age < 88) return 0.30;
+  return 0.50;
 }
 
 function executeSuccession(
@@ -303,7 +306,9 @@ export interface TurnContext {
   map: HexMapData;
   year: number;
   focusDynastyId?: string;
+  rng: RngFn;
   newEntries: ChronicleEntry[];
+  changes: TurnChange[];
   births: number;
   deaths: number;
   successions: number;
@@ -332,6 +337,13 @@ export function phaseAgeAndRepair(ctx: TurnContext): void {
         title.holderId = fallbackRuler.id;
         title.heirId = pickHeirId(fallbackRuler, map.characters);
         if (!fallbackRuler.primaryTitleId) fallbackRuler.primaryTitleId = title.id;
+        ctx.changes.push({
+          kind: 'title_repair',
+          year: ctx.year,
+          dynastyId: dyn.id,
+          characterId: fallbackRuler.id,
+          summary: `Restored vacant title ${title.name} to ${fallbackRuler.name}`,
+        });
       }
     }
   }
@@ -341,7 +353,7 @@ export function phaseAgeAndRepair(ctx: TurnContext): void {
 
 /** Phase 2: Annual economy, levies, prestige & development using Ruleset modifiers. */
 export function phaseEconomy(ctx: TurnContext): void {
-  const { map, year, newEntries } = ctx;
+  const { map, year, newEntries, rng, changes } = ctx;
   for (const dynasty of Object.values(map.dynasties)) {
     const ruler = findPrimaryRulerForDynasty(map, dynasty.id);
     const livingMembers = Object.values(map.characters).filter(
@@ -357,10 +369,14 @@ export function phaseEconomy(ctx: TurnContext): void {
     let rawFood = 0;
     let rawPrestige = 0;
     let rawLevies = 0;
+    const ownedStructures = new Set<StructureType>();
+    let ownsRiverHex = false;
 
     for (const hk of uniqueHexKeys) {
       const tile = map.tiles[hk];
       if (!tile) continue;
+      if (tile.structure !== 'none') ownedStructures.add(tile.structure);
+      if (tile.riverEdges.length > 0) ownsRiverHex = true;
       const y = computeTileYields(tile, map.tiles).total;
       rawGold += y.gold;
       rawFood += y.food;
@@ -368,9 +384,17 @@ export function phaseEconomy(ctx: TurnContext): void {
       rawLevies += y.levies;
     }
 
+    const modCtx: ModifierContext = {
+      hasAlly: getAlliesForDynasty(map, dynasty.id).length > 0,
+      threat: dynasty.threat ?? 0,
+      ownedStructures,
+      ownsRiverHex,
+    };
+
     const effects = ruler ? computeCharacterEffects(ruler) : null;
     const realmMods = evaluateRealmModifiers(
       getDynastyRules(dynasty.governmentTag, dynasty.legacies),
+      modCtx,
     );
     const goldMult = 1 + ((effects?.goldIncomePct ?? 0) + realmMods.goldIncomePct) / 100;
     const levyMult = 1 + ((effects?.levyModifierPct ?? 0) + realmMods.levyModifierPct) / 100;
@@ -406,14 +430,22 @@ export function phaseEconomy(ctx: TurnContext): void {
         (0.08 + getEffectiveAttributes(ruler).learning * 0.015) *
           (1 + realmMods.devGrowthPct / 100),
       );
-      if (uniqueHexKeys.size > 0 && Math.random() < devChance) {
+      if (uniqueHexKeys.size > 0 && rng() < devChance) {
         const arr = Array.from(uniqueHexKeys);
-        const target = map.tiles[arr[Math.floor(Math.random() * arr.length)]];
+        const target = map.tiles[arr[Math.floor(rng() * arr.length)]];
         if (target && target.development < 100) {
           target.development = Math.min(100, target.development + 1);
         }
       }
     }
+
+    changes.push({
+      kind: 'treasury_delta',
+      year,
+      dynastyId: dynasty.id,
+      characterId: ruler?.id,
+      summary: `${dynasty.name}: G${goldDelta >= 0 ? '+' : ''}${goldDelta} F${foodDelta >= 0 ? '+' : ''}${foodDelta} P+${prestigeDelta}`,
+    });
 
     logEntry(
       newEntries,
@@ -422,13 +454,14 @@ export function phaseEconomy(ctx: TurnContext): void {
       `Dynasty ${dynasty.name} Treasury`,
       `${goldDelta >= 0 ? '+' : ''}${goldDelta} Gold, ${foodDelta >= 0 ? '+' : ''}${foodDelta} Food, +${prestigeDelta} Prestige (${uniqueHexKeys.size} hexes).`,
       { dynastyId: dynasty.id, characterId: ruler?.id },
+      rng,
     );
   }
 }
 
 /** Phase 3: Births, age-based mortality, and title succession. */
 export function phaseDemographics(ctx: TurnContext): void {
-  const { map, year, newEntries } = ctx;
+  const { map, year, newEntries, rng, changes } = ctx;
   const seenCouples = new Set<string>();
   const charsSnapshot = Object.values(map.characters);
   for (const a of charsSnapshot) {
@@ -449,13 +482,13 @@ export function phaseDemographics(ctx: TurnContext): void {
       if (livingSharedKids >= 4) continue;
 
       const chance = younger <= 30 ? 0.22 : younger <= 38 ? 0.14 : 0.06;
-      if (Math.random() >= chance) continue;
+      if (rng() >= chance) continue;
 
-      const gender: Gender = Math.random() < 0.5 ? 'male' : 'female';
+      const gender: Gender = rng() < 0.5 ? 'male' : 'female';
       const firstName =
         gender === 'male'
-          ? MALE_NAMES[Math.floor(Math.random() * MALE_NAMES.length)]
-          : FEMALE_NAMES[Math.floor(Math.random() * FEMALE_NAMES.length)];
+          ? MALE_NAMES[Math.floor(rng() * MALE_NAMES.length)]
+          : FEMALE_NAMES[Math.floor(rng() * FEMALE_NAMES.length)];
       const dynasty = map.dynasties[a.dynastyId];
       const surname = dynasty?.name ?? '';
       const childName = surname ? `${firstName} ${surname}` : firstName;
@@ -466,12 +499,12 @@ export function phaseDemographics(ctx: TurnContext): void {
       const inheritedTraits: string[] = [];
       for (const ct of ['genius', 'strong']) {
         const parentHas = a.traitIds.includes(ct) || b.traitIds.includes(ct);
-        if (parentHas && Math.random() < 0.35) {
+        if (parentHas && rng() < 0.35) {
           inheritedTraits.push(ct);
         }
       }
 
-      const childId = makeId('chr', year);
+      const childId = makeId('chr', year, rng);
       const child: Character = {
         id: childId,
         name: childName,
@@ -487,11 +520,11 @@ export function phaseDemographics(ctx: TurnContext): void {
         spouseIds: [],
         childIds: [],
         attributes: {
-          martial: 4 + Math.floor(Math.random() * 5),
-          stewardship: 4 + Math.floor(Math.random() * 5),
-          intrigue: 4 + Math.floor(Math.random() * 5),
-          diplomacy: 4 + Math.floor(Math.random() * 5),
-          learning: 4 + Math.floor(Math.random() * 5),
+          martial: 4 + Math.floor(rng() * 5),
+          stewardship: 4 + Math.floor(rng() * 5),
+          intrigue: 4 + Math.floor(rng() * 5),
+          diplomacy: 4 + Math.floor(rng() * 5),
+          learning: 4 + Math.floor(rng() * 5),
         },
         traitIds: inheritedTraits,
         primaryTitleId: null,
@@ -505,6 +538,7 @@ export function phaseDemographics(ctx: TurnContext): void {
       map.characters[a.id].childIds.push(childId);
       map.characters[b.id].childIds.push(childId);
       ctx.births += 1;
+      changes.push({ kind: 'birth', year, dynastyId: a.dynastyId, characterId: childId, summary: `Birth of ${childName}` });
 
       logEntry(
         newEntries,
@@ -513,19 +547,21 @@ export function phaseDemographics(ctx: TurnContext): void {
         `Birth of ${childName}`,
         `${a.name} and ${b.name} welcomed a ${gender === 'male' ? 'son' : 'daughter'}${inheritedTraits.length > 0 ? ` (${inheritedTraits.join(', ')})` : ''}.`,
         { dynastyId: a.dynastyId, characterId: childId },
+        rng,
       );
     }
   }
 
   for (const char of Object.values(map.characters)) {
     if (!char.alive) continue;
-    if (Math.random() >= mortalityChanceForAge(char.age)) continue;
+    if (rng() >= mortalityChanceForAge(char.age)) continue;
 
     char.alive = false;
     char.deathYear = year;
     ctx.deaths += 1;
+    changes.push({ kind: 'death', year, dynastyId: char.dynastyId, characterId: char.id, summary: `Death of ${char.name} (${char.age})` });
 
-    const cause = deathCauseForAge(char.age);
+    const cause = deathCauseForAge(char.age, rng);
     logEntry(
       newEntries,
       year,
@@ -533,19 +569,21 @@ export function phaseDemographics(ctx: TurnContext): void {
       `Death of ${char.name} (${char.age})`,
       `${char.name} died of ${cause} in ${year}.`,
       { dynastyId: char.dynastyId, characterId: char.id, hexKey: char.heldHexKeys[0] },
+      rng,
     );
 
     const hadTitle = Object.values(map.titles).some((t) => t.holderId === char.id);
     if (hadTitle) {
       ctx.successions += 1;
       executeSuccession(map, char, year, newEntries);
+      changes.push({ kind: 'succession', year, dynastyId: char.dynastyId, characterId: char.id, summary: `Succession after ${char.name}` });
     }
   }
 }
 
 /** Phase 4: Progress active Sway & Assassinate schemes, counter-espionage, and Blood Grudges. */
 export function phaseIntrigue(ctx: TurnContext): void {
-  const { map, year, newEntries } = ctx;
+  const { map, year, newEntries, rng, changes } = ctx;
   const remainingSchemes = [];
   for (const scheme of map.schemes ?? []) {
     const ownerChar = map.characters[scheme.ownerCharId];
@@ -558,6 +596,7 @@ export function phaseIntrigue(ctx: TurnContext): void {
         `Scheme Ended (${scheme.type})`,
         `The plot involving ${targetChar?.name ?? 'target'} ended because a participant died.`,
         { dynastyId: scheme.ownerDynastyId, characterId: scheme.targetCharId },
+        rng,
       );
       continue;
     }
@@ -579,13 +618,20 @@ export function phaseIntrigue(ctx: TurnContext): void {
     }
 
     ctx.schemesResolved += 1;
+    changes.push({
+      kind: 'scheme_resolved',
+      year,
+      dynastyId: scheme.ownerDynastyId,
+      characterId: scheme.targetCharId,
+      summary: `Resolved ${scheme.type} scheme against ${targetChar.name}`,
+    });
     const counterDiscoveryChance =
       scheme.type === 'assassinate'
         ? Math.max(10, Math.min(70, 22 + (targetEff.intrigue - ownerEff.intrigue) * 5))
         : 0;
     const discoveredEarly =
-      scheme.type === 'assassinate' && Math.random() * 100 < counterDiscoveryChance * 0.45;
-    const succeeded = !discoveredEarly && Math.random() * 100 < scheme.successChance;
+      scheme.type === 'assassinate' && rng() * 100 < counterDiscoveryChance * 0.45;
+    const succeeded = !discoveredEarly && rng() * 100 < scheme.successChance;
 
     if (scheme.type === 'sway') {
       if (succeeded) {
@@ -598,6 +644,7 @@ export function phaseIntrigue(ctx: TurnContext): void {
           `Sway Succeeded: ${targetChar.name}`,
           `${ownerChar.name} charmed ${targetChar.name} (+${boost} Opinion with Dynasty ${map.dynasties[scheme.targetDynastyId]?.name ?? ''}).`,
           { dynastyId: scheme.ownerDynastyId, characterId: targetChar.id },
+          rng,
         );
       } else {
         adjustOpinion(map, scheme.ownerDynastyId, scheme.targetDynastyId, -6);
@@ -608,6 +655,7 @@ export function phaseIntrigue(ctx: TurnContext): void {
           `Sway Backfired: ${targetChar.name}`,
           `${ownerChar.name}'s overtures offended ${targetChar.name} (-6 Opinion).`,
           { dynastyId: scheme.ownerDynastyId, characterId: targetChar.id },
+          rng,
         );
       }
     } else {
@@ -622,6 +670,7 @@ export function phaseIntrigue(ctx: TurnContext): void {
           `Assassinated: ${targetChar.name}`,
           `Agents of ${ownerChar.name} eliminated ${targetChar.name} (${scheme.successChance}% plot odds).`,
           { dynastyId: scheme.ownerDynastyId, characterId: targetChar.id, hexKey: targetChar.heldHexKeys[0] },
+          rng,
         );
         const hadTitle = Object.values(map.titles).some((t) => t.holderId === targetChar.id);
         if (hadTitle) {
@@ -637,7 +686,7 @@ export function phaseIntrigue(ctx: TurnContext): void {
         }
         if (!map.grudges) map.grudges = [];
         map.grudges.push({
-          id: `grg_${year}_${Math.floor(Math.random() * 99999)}`,
+          id: `grg_${year}_${Math.floor(rng() * 99999)}`,
           victimDynastyId: scheme.targetDynastyId,
           offenderDynastyId: scheme.ownerDynastyId,
           reason: discoveredEarly
@@ -655,6 +704,7 @@ export function phaseIntrigue(ctx: TurnContext): void {
             : `Plot Exposed: ${targetChar.name}`,
           `${ownerChar.name}'s plot against ${targetChar.name} was uncovered (-35 Opinion, -25 Prestige, Grudge added).`,
           { dynastyId: scheme.ownerDynastyId, characterId: targetChar.id },
+          rng,
         );
       }
     }
@@ -664,11 +714,11 @@ export function phaseIntrigue(ctx: TurnContext): void {
 
 /** Phase 4b: Occasional ambient flavor realm event (~32% chance). */
 export function phaseFlavorEvents(ctx: TurnContext): void {
-  const { map, year, newEntries } = ctx;
+  const { map, year, newEntries, rng } = ctx;
   const allDynasties = Object.values(map.dynasties);
-  if (allDynasties.length > 0 && Math.random() < 0.32) {
-    const targetDyn = allDynasties[Math.floor(Math.random() * allDynasties.length)];
-    const roll = Math.random();
+  if (allDynasties.length > 0 && rng() < 0.32) {
+    const targetDyn = allDynasties[Math.floor(rng() * allDynasties.length)];
+    const roll = rng();
     if (roll < 0.4) {
       targetDyn.treasury.food += 18;
       logEntry(
@@ -678,6 +728,7 @@ export function phaseFlavorEvents(ctx: TurnContext): void {
         `Bountiful Harvest in ${targetDyn.name}`,
         `Warm rains filled granaries across the realm (+18 Food).`,
         { dynastyId: targetDyn.id },
+        rng,
       );
     } else if (roll < 0.75) {
       targetDyn.treasury.gold += 28;
@@ -688,6 +739,7 @@ export function phaseFlavorEvents(ctx: TurnContext): void {
         `Merchant Caravan Arrives`,
         `Foreign traders paid steep customs tolls to Dynasty ${targetDyn.name} (+28 Gold).`,
         { dynastyId: targetDyn.id },
+        rng,
       );
     } else {
       targetDyn.prestige += 45;
@@ -698,6 +750,7 @@ export function phaseFlavorEvents(ctx: TurnContext): void {
         `Grand Tournament Held`,
         `Knights and nobles praised Dynasty ${targetDyn.name} across the borderlands (+45 Prestige).`,
         { dynastyId: targetDyn.id },
+        rng,
       );
     }
   }

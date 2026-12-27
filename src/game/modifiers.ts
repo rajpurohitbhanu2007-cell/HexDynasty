@@ -13,6 +13,37 @@ export type YieldKey = keyof HexYields;
 export type StatKey = keyof CharacterAttributes;
 export type RealmMetricKey = 'goldIncomePct' | 'levyModifierPct' | 'devGrowthPct' | 'prestigePct';
 
+/**
+ * OpenRA-inspired conditional gate attached optionally to any ModifierRule
+ * (mirrors `PauseOnCondition` without touching turn-tick logic).
+ */
+export interface ModifierCondition {
+  hasAlly?: boolean;
+  minThreat?: number;
+  ownsStructure?: StructureType;
+  ownsRiverHex?: boolean;
+}
+
+export interface ModifierContext {
+  hasAlly: boolean;
+  threat: number;
+  ownedStructures: ReadonlySet<StructureType>;
+  ownsRiverHex: boolean;
+}
+
+export function conditionMatches(
+  when: ModifierCondition | undefined,
+  ctx: ModifierContext | undefined,
+): boolean {
+  if (!when) return true;
+  if (!ctx) return false;
+  if (when.hasAlly !== undefined && ctx.hasAlly !== when.hasAlly) return false;
+  if (when.minThreat !== undefined && ctx.threat < when.minThreat) return false;
+  if (when.ownsStructure !== undefined && !ctx.ownedStructures.has(when.ownsStructure)) return false;
+  if (when.ownsRiverHex !== undefined && ctx.ownsRiverHex !== when.ownsRiverHex) return false;
+  return true;
+}
+
 export interface AdjacentMatcher {
   terrains?: TerrainType[];
   structures?: StructureType[];
@@ -86,6 +117,7 @@ export type ModifierRule =
       metric: RealmMetricKey;
       amount: number;
       label: string;
+      when?: ModifierCondition;
     };
 
 /**
@@ -224,8 +256,12 @@ export interface RealmModifierTotals {
 
 /**
  * Evaluates all `target: 'dynasty'` percentage modifiers (Governments, Legacies, etc.).
+ * Rules with a `when` gate only activate when `ctx` satisfies their condition.
  */
-export function evaluateRealmModifiers(rules: readonly ModifierRule[]): RealmModifierTotals {
+export function evaluateRealmModifiers(
+  rules: readonly ModifierRule[],
+  ctx?: ModifierContext,
+): RealmModifierTotals {
   const totals: RealmModifierTotals = {
     goldIncomePct: 0,
     levyModifierPct: 0,
@@ -235,6 +271,7 @@ export function evaluateRealmModifiers(rules: readonly ModifierRule[]): RealmMod
   };
   const idx = new ModifierIndex(rules);
   for (const r of idx.getByKind('realm_pct')) {
+    if (!conditionMatches(r.when, ctx)) continue;
     totals[r.metric] += r.amount;
     totals.notes.push(`${r.amount >= 0 ? '+' : ''}${r.amount}% ${r.label}`);
   }
