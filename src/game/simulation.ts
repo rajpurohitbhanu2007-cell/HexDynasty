@@ -1,4 +1,5 @@
 import { adjustOpinion, computeSchemeChance, getAlliesForDynasty } from './diplomacy';
+import { pruneDeadRulerEvents } from './eventRegistry';
 import {
   TIER_LABELS,
   TIER_ORDER,
@@ -349,6 +350,8 @@ export function phaseAgeAndRepair(ctx: TurnContext): void {
   }
   const healed = syncHeldHexKeys(map);
   map.characters = healed.characters;
+  // Clean up any stale rul:<deadCharId>:* entries (including from older saves)
+  pruneDeadRulerEvents(map);
 }
 
 /** Phase 2: Annual economy, levies, prestige & development using Ruleset modifiers. */
@@ -579,6 +582,8 @@ export function phaseDemographics(ctx: TurnContext): void {
       changes.push({ kind: 'succession', year, dynastyId: char.dynastyId, characterId: char.id, summary: `Succession after ${char.name}` });
     }
   }
+  // Sweep any rul:<deadCharId>:* keys for newly deceased characters
+  pruneDeadRulerEvents(map);
 }
 
 /** Phase 4: Progress active Sway & Assassinate schemes, counter-espionage, and Blood Grudges. */
@@ -710,6 +715,7 @@ export function phaseIntrigue(ctx: TurnContext): void {
     }
   }
   map.schemes = remainingSchemes;
+  pruneDeadRulerEvents(map);
 }
 
 /** Phase 4b: Occasional ambient flavor realm event (~32% chance). */

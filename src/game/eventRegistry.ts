@@ -67,7 +67,7 @@ export interface EventTemplate {
   build: (ctx: EventEvalContext) => ActiveEventCard;
 }
 
-const MAX_FIRED_EVENT_IDS = 200;
+const MAX_FIRED_RULER_EVENT_IDS = 200;
 
 export function firedKeyForTemplate(
   template: EventTemplate,
@@ -81,16 +81,49 @@ export function firedKeyForTemplate(
   return `dyn:${dynastyId}:${template.id}`;
 }
 
+/**
+ * Sweeps every `rul:<charId>:*` milestone entry whose character is missing
+ * or no longer alive (handling deaths, depositions, extinctions, and older saves).
+ * Never removes `dyn:*` bloodline milestones.
+ */
+export function pruneDeadRulerEvents(map: HexMapData): number {
+  const list = map.firedEventIds;
+  if (!list || list.length === 0) return 0;
+
+  let removed = 0;
+  const kept = list.filter((key) => {
+    if (!key.startsWith('rul:')) return true;
+    const parts = key.split(':');
+    const charId = parts[1];
+    const isAlive = Boolean(charId && map.characters[charId]?.alive);
+    if (!isAlive) removed++;
+    return isAlive;
+  });
+
+  if (removed > 0) {
+    map.firedEventIds = kept;
+  }
+  return removed;
+}
+
+/**
+ * Records a milestone key in `map.firedEventIds`.
+ * `dyn:*` keys are kept permanently; only `rul:*` keys are capped if needed.
+ */
 export function recordFiredEvent(map: HexMapData, key: string | null): void {
   if (!key) return;
-  const list = map.firedEventIds ?? [];
+  const list = map.firedEventIds ? [...map.firedEventIds] : [];
   if (list.includes(key)) return;
   list.push(key);
-  if (list.length > MAX_FIRED_EVENT_IDS) {
-    map.firedEventIds = list.slice(list.length - MAX_FIRED_EVENT_IDS);
-  } else {
-    map.firedEventIds = list;
-  }
+
+  const dynKeys = list.filter((k) => !k.startsWith('rul:'));
+  const rulKeys = list.filter((k) => k.startsWith('rul:'));
+  const trimmedRul =
+    rulKeys.length > MAX_FIRED_RULER_EVENT_IDS
+      ? rulKeys.slice(rulKeys.length - MAX_FIRED_RULER_EVENT_IDS)
+      : rulKeys;
+
+  map.firedEventIds = [...dynKeys, ...trimmedRul];
 }
 
 export const EVENT_REGISTRY: readonly EventTemplate[] = [
