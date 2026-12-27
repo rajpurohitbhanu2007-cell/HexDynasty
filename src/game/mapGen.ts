@@ -337,6 +337,7 @@ export function generateHexMap(width: number, height: number, seed: number): Hex
     defensivePacts: [],
     factions: [],
     grudges: [],
+    firedEventIds: [],
     yearsSinceEvent: 0,
   };
 }

@@ -386,6 +386,8 @@ export interface HexMapData {
   factions: Faction[];
   /** Persistent grudges from exposed assassination plots or betrayals */
   grudges: Grudge[];
+  /** Optional milestone event keys (dynasty or ruler scoped); capped & Schema v6 safe */
+  firedEventIds?: string[];
   /** Years since the last interactive choice event */
   yearsSinceEvent: number;
 }

@@ -138,6 +138,7 @@ export function cloneMap(map: HexMapData): HexMapData {
     defensivePacts: (map.defensivePacts ?? []).map((p) => ({ ...p, memberDynastyIds: [...p.memberDynastyIds] })),
     factions: (map.factions ?? []).map((f) => ({ ...f })),
     grudges: (map.grudges ?? []).map((g) => ({ ...g })),
+    firedEventIds: [...(map.firedEventIds ?? [])],
     yearsSinceEvent: map.yearsSinceEvent ?? 0,
   };
 }
@@ -285,6 +286,9 @@ export function deserializeMap(
       defensivePacts: Array.isArray(parsed.defensivePacts) ? parsed.defensivePacts : [],
       factions: Array.isArray(parsed.factions) ? parsed.factions : [],
       grudges: Array.isArray(parsed.grudges) ? parsed.grudges : [],
+      firedEventIds: Array.isArray(parsed.firedEventIds)
+        ? parsed.firedEventIds.filter((k): k is string => typeof k === 'string').slice(-200)
+        : [],
       yearsSinceEvent: typeof parsed.yearsSinceEvent === 'number' ? parsed.yearsSinceEvent : 0,
     };
 

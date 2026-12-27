@@ -1,5 +1,7 @@
 import { computeCharacterEffects, getEffectiveAttributes, syncHeldHexKeys } from './dynastyData';
+import { pickRegisteredEvent } from './eventRegistry';
 import { cloneMap } from './mapStore';
+import type { RngFn } from './turnChanges';
 import type {
   ActiveEventCard,
   Alliance,
@@ -116,6 +118,7 @@ export function arrangeMarriage(
   prev: HexMapData,
   charAId: string,
   charBId: string,
+  rng: RngFn = Math.random,
 ): { ok: true; nextMap: HexMapData; message: string } | { ok: false; error: string } {
   const charA = prev.characters[charAId];
   const charB = prev.characters[charBId];
@@ -137,7 +140,7 @@ export function arrangeMarriage(
   if (!evalRes.accepted) {
     adjustOpinion(map, charA.dynastyId, charB.dynastyId, -3);
     const entry: ChronicleEntry = {
-      id: `dip_rej_${year}_${Math.floor(Math.random() * 99999)}`,
+      id: `dip_rej_${year}_${Math.floor(rng() * 99999)}`,
       year,
       category: 'diplomacy',
       dynastyId: charA.dynastyId,
@@ -162,7 +165,7 @@ export function arrangeMarriage(
   let allianceCreated = false;
   if (charA.dynastyId !== charB.dynastyId && !areAllied(map, charA.dynastyId, charB.dynastyId)) {
     const alliance: Alliance = {
-      id: `ally_${year}_${Math.floor(Math.random() * 99999)}`,
+      id: `ally_${year}_${Math.floor(rng() * 99999)}`,
       dynastyA: charA.dynastyId,
       dynastyB: charB.dynastyId,
       formedYear: year,
@@ -173,7 +176,7 @@ export function arrangeMarriage(
   }
 
   const entry: ChronicleEntry = {
-    id: `dip_mar_${year}_${Math.floor(Math.random() * 99999)}`,
+    id: `dip_mar_${year}_${Math.floor(rng() * 99999)}`,
     year,
     category: 'diplomacy',
     dynastyId: charA.dynastyId,
@@ -200,6 +203,7 @@ export function fabricateClaim(
   prev: HexMapData,
   claimantDynastyId: string,
   hexKey: HexKey,
+  rng: RngFn = Math.random,
 ): { ok: true; nextMap: HexMapData; message: string } | { ok: false; error: string } {
   const tile = prev.tiles[hexKey];
   if (!tile) return { ok: false, error: 'Hex not found.' };
@@ -233,7 +237,7 @@ export function fabricateClaim(
   adjustOpinion(map, claimantDynastyId, targetDynastyId, -18);
 
   const claim: HexClaim = {
-    id: `clm_${year}_${Math.floor(Math.random() * 99999)}`,
+    id: `clm_${year}_${Math.floor(rng() * 99999)}`,
     hexKey,
     claimantDynastyId,
     targetDynastyId,
@@ -243,7 +247,7 @@ export function fabricateClaim(
 
   const targetDyn = map.dynasties[targetDynastyId];
   const entry: ChronicleEntry = {
-    id: `dip_clm_${year}_${Math.floor(Math.random() * 99999)}`,
+    id: `dip_clm_${year}_${Math.floor(rng() * 99999)}`,
     year,
     category: 'diplomacy',
     dynastyId: claimantDynastyId,
@@ -275,6 +279,53 @@ export interface WarCalculation {
   defenderAllies: string[];
 }
 
+export interface BelligerentSides {
+  attackerAllies: Dynasty[];
+  defenderAllies: Dynasty[];
+  coalitionMembers: Dynasty[];
+}
+
+/**
+ * Single authoritative alliance & defensive coalition resolver (TripleA-inspired).
+ * Reused by UI war previews, player declarations, and AI war decisions so they can never disagree.
+ */
+export function resolveBelligerentSides(
+  map: HexMapData,
+  attackerDynastyId: string,
+  defenderDynastyId: string,
+): BelligerentSides {
+  const atkAlliesRaw = getAlliesForDynasty(map, attackerDynastyId).filter(
+    (d) => d.id !== defenderDynastyId,
+  );
+  const defAlliesRaw = getAlliesForDynasty(map, defenderDynastyId).filter(
+    (d) => d.id !== attackerDynastyId,
+  );
+
+  const coalitionMembers = (map.defensivePacts ?? [])
+    .filter((p) => p.targetDynastyId === attackerDynastyId)
+    .flatMap((p) => p.memberDynastyIds)
+    .filter((id) => id !== attackerDynastyId && id !== defenderDynastyId)
+    .map((id) => map.dynasties[id])
+    .filter((d): d is Dynasty => Boolean(d));
+
+  const defAlliesCombined = [...defAlliesRaw];
+  for (const cm of coalitionMembers) {
+    if (!defAlliesCombined.some((d) => d.id === cm.id)) {
+      defAlliesCombined.push(cm);
+    }
+  }
+
+  // Mutual allies remain neutral instead of fighting themselves
+  const attackerAllies = atkAlliesRaw.filter(
+    (d) => !defAlliesCombined.some((x) => x.id === d.id),
+  );
+  const defenderAllies = defAlliesCombined.filter(
+    (d) => !atkAlliesRaw.some((x) => x.id === d.id),
+  );
+
+  return { attackerAllies, defenderAllies, coalitionMembers };
+}
+
 export function previewWarPower(
   map: HexMapData,
   attackerDynastyId: string,
@@ -288,28 +339,11 @@ export function previewWarPower(
   const atkMartialPct = atkRuler ? computeCharacterEffects(atkRuler).levyModifierPct : 0;
   const defMartialPct = defRuler ? computeCharacterEffects(defRuler).levyModifierPct : 0;
 
-  // Exclude mutual allies from joining either side
-  const atkAlliesRaw = getAlliesForDynasty(map, attackerDynastyId).filter(
-    (d) => d.id !== defenderDynastyId,
+  const { attackerAllies: atkAllies, defenderAllies: defAllies } = resolveBelligerentSides(
+    map,
+    attackerDynastyId,
+    defenderDynastyId,
   );
-  const defAlliesRaw = getAlliesForDynasty(map, defenderDynastyId).filter(
-    (d) => d.id !== attackerDynastyId,
-  );
-  // Defensive coalition members automatically defend against the high-threat attacker
-  const pactMembers = (map.defensivePacts ?? [])
-    .filter((p) => p.targetDynastyId === attackerDynastyId)
-    .flatMap((p) => p.memberDynastyIds)
-    .filter((id) => id !== attackerDynastyId && id !== defenderDynastyId)
-    .map((id) => map.dynasties[id])
-    .filter((d): d is Dynasty => Boolean(d));
-  const defAlliesCombined = [...defAlliesRaw];
-  for (const pm of pactMembers) {
-    if (!defAlliesCombined.some((d) => d.id === pm.id)) {
-      defAlliesCombined.push(pm);
-    }
-  }
-  const atkAllies = atkAlliesRaw.filter((d) => !defAlliesCombined.some((x) => x.id === d.id));
-  const defAllies = defAlliesCombined.filter((d) => !atkAlliesRaw.some((x) => x.id === d.id));
 
   const atkBase = atkDyn?.treasury.levies ?? 200;
   const defBase = defDyn?.treasury.levies ?? 200;
@@ -338,6 +372,7 @@ export function previewWarPower(
 export function declareBorderWar(
   prev: HexMapData,
   claimId: string,
+  rng: RngFn = Math.random,
 ): { ok: true; nextMap: HexMapData; victory: boolean; message: string } | { ok: false; error: string } {
   const claim = prev.claims.find((c) => c.id === claimId);
   if (!claim) return { ok: false, error: 'Claim not found.' };
@@ -351,12 +386,12 @@ export function declareBorderWar(
   const atkDyn = map.dynasties[claim.claimantDynastyId];
   const defDyn = map.dynasties[claim.targetDynastyId];
 
-  // Quick 3-skirmish resolution with mild battlefield variance
+  // Quick 3-skirmish resolution with deterministic injectable RNG
   let atkWins = 0;
   let defWins = 0;
   for (let i = 0; i < 3; i++) {
-    const atkRoll = calc.attackerTotalPower * (0.82 + Math.random() * 0.36);
-    const defRoll = calc.defenderTotalPower * (0.82 + Math.random() * 0.36);
+    const atkRoll = calc.attackerTotalPower * (0.82 + rng() * 0.36);
+    const defRoll = calc.defenderTotalPower * (0.82 + rng() * 0.36);
     if (atkRoll >= defRoll) atkWins++;
     else defWins++;
   }
@@ -417,7 +452,7 @@ export function declareBorderWar(
     atkDyn.treasury.gold += 25;
 
     const entry: ChronicleEntry = {
-      id: `war_win_${year}_${Math.floor(Math.random() * 99999)}`,
+      id: `war_win_${year}_${Math.floor(rng() * 99999)}`,
       year,
       category: 'war',
       dynastyId: claim.claimantDynastyId,
@@ -438,7 +473,7 @@ export function declareBorderWar(
     defDyn.prestige += 65;
 
     const entry: ChronicleEntry = {
-      id: `war_loss_${year}_${Math.floor(Math.random() * 99999)}`,
+      id: `war_loss_${year}_${Math.floor(rng() * 99999)}`,
       year,
       category: 'war',
       dynastyId: claim.claimantDynastyId,
@@ -460,136 +495,21 @@ export function declareBorderWar(
 export function rollInteractiveEvent(
   map: HexMapData,
   focusDynastyId: string,
+  rng: RngFn = Math.random,
 ): ActiveEventCard | null {
   const dyn = map.dynasties[focusDynastyId];
   if (!dyn) return null;
   const others = Object.values(map.dynasties).filter((d) => d.id !== focusDynastyId);
-  const rival = others.length > 0 ? others[Math.floor(Math.random() * others.length)] : undefined;
+  const rival = others.length > 0 ? others[Math.floor(rng() * others.length)] : undefined;
   const ruler = findRulerForDynasty(map, focusDynastyId);
-  const year = map.settings.currentYear;
-  const id = `evt_${year}_${Math.floor(Math.random() * 99999)}`;
-
-  const roll = Math.random();
-
-  if (roll < 0.25) {
-    return {
-      id,
-      year,
-      dynastyId: dyn.id,
-      targetDynastyId: rival?.id,
-      characterId: ruler?.id,
-      category: 'unrest',
-      title: 'Peasant Unrest in the Shires',
-      description: `A harsh harvest has stirred murmurs across Dynasty ${dyn.name}'s estates. Village elders demand temporary tax relief before mobs threaten the granaries.`,
-      choices: [
-        {
-          id: 'cut_tax',
-          label: 'Lower Taxes & Feed the Poor',
-          summary: '-30 Gold, -15 Food → +20 Prestige, +10 Opinion',
-          effect: { gold: -30, food: -15, prestige: 20, opinionDelta: 10 },
-          outcomeText: `The peasants praised ${ruler?.name ?? dyn.name}'s mercy and peace returned.`,
-        },
-        {
-          id: 'crush_unrest',
-          label: 'Send Garrison Levies',
-          summary: '+20 Gold, -40 Levies, -15 Prestige',
-          effect: { gold: 20, levies: -40, prestige: -15 },
-          outcomeText: `Order was restored by steel, though bitterness lingers in the fields.`,
-        },
-      ],
-    };
-  }
-
-  if (roll < 0.5 && rival) {
-    return {
-      id,
-      year,
-      dynastyId: dyn.id,
-      targetDynastyId: rival.id,
-      characterId: ruler?.id,
-      category: 'wedding',
-      title: `Royal Banquet with ${rival.name}`,
-      description: `Envoys from Dynasty ${rival.name} invite your court to celebrate a grand wedding feast. Hosting lavishly will sway their nobles, but the coffers will feel the strain.`,
-      choices: [
-        {
-          id: 'lavish',
-          label: 'Host a Lavish Feast',
-          summary: `-45 Gold → +60 Prestige, +22 Opinion with ${rival.name}`,
-          effect: { gold: -45, prestige: 60, opinionDelta: 22 },
-          outcomeText: `Bards sang of Dynasty ${dyn.name}'s splendor throughout the realm.`,
-        },
-        {
-          id: 'modest',
-          label: 'Keep It Modest',
-          summary: '+15 Gold, -10 Prestige, +5 Opinion',
-          effect: { gold: 15, prestige: -10, opinionDelta: 5 },
-          outcomeText: `You saved coin for war, leaving envoys politely underwhelmed.`,
-        },
-      ],
-    };
-  }
-
-  if (roll < 0.75 && rival) {
-    return {
-      id,
-      year,
-      dynastyId: dyn.id,
-      targetDynastyId: rival.id,
-      characterId: ruler?.id,
-      category: 'raid',
-      title: `Border Raid from ${rival.name}`,
-      description: `Outriders bearing ${rival.name}'s colors have swept across a border village, rustling cattle and testing your watchtowers.`,
-      choices: [
-        {
-          id: 'retaliate',
-          label: 'Ride Out in Pursuit',
-          summary: `-50 Levies → +55 Prestige, -15 Opinion with ${rival.name}`,
-          effect: { levies: -50, prestige: 55, opinionDelta: -15 },
-          outcomeText: `Your patrols scattered the raiders and hung their banners on the keep.`,
-        },
-        {
-          id: 'tribute',
-          label: 'Buy a Quiet Border',
-          summary: '-35 Gold → +12 Opinion, -20 Prestige',
-          effect: { gold: -35, opinionDelta: 12, prestige: -20 },
-          outcomeText: `Gold silenced the horns along the frontier—for now.`,
-        },
-      ],
-    };
-  }
-
-  return {
-    id,
-    year,
-    dynastyId: dyn.id,
-    targetDynastyId: rival?.id,
-    characterId: ruler?.id,
-    category: 'trade',
-    title: 'Merchant Guild Charter',
-    description: `Foreign guildmasters offer to establish a chartered market road through your territory in exchange for reduced customs duties.`,
-    choices: [
-      {
-        id: 'grant_charter',
-        label: 'Grant the Charter',
-        summary: '+55 Gold, +15 Food, +10 Opinion',
-        effect: { gold: 55, food: 15, opinionDelta: 10 },
-        outcomeText: `Caravans packed the roads, enriching markets across the realm.`,
-      },
-      {
-        id: 'tax_hard',
-        label: 'Enforce Royal Tariffs',
-        summary: '+25 Gold, +30 Prestige, trait check',
-        effect: { gold: 25, prestige: 30, addTraitId: 'greedy' },
-        outcomeText: `You kept the crown's monopoly tight, earning a reputation for shrewdness.`,
-      },
-    ],
-  };
+  return pickRegisteredEvent(map, dyn, ruler, rival, rng);
 }
 
 export function applyEventChoice(
   prev: HexMapData,
   card: ActiveEventCard,
   choice: EventChoice,
+  rng: RngFn = Math.random,
 ): HexMapData {
   const map = cloneMap(prev);
   const dyn = map.dynasties[card.dynastyId];
@@ -655,7 +575,7 @@ export function applyEventChoice(
             dyn.treasury.levies *
             (1 + ((ruler ? computeCharacterEffects(ruler).levyModifierPct : 0) / 100));
           const rebelPower = dyn.treasury.levies * (fac.strengthPct / 100);
-          const won = rulerPower * (0.85 + Math.random() * 0.35) >= rebelPower;
+          const won = rulerPower * (0.85 + rng() * 0.35) >= rebelPower;
           dyn.treasury.levies = Math.max(40, Math.round(dyn.treasury.levies * (won ? 0.85 : 0.65)));
           if (won) {
             dyn.prestige += 55;
@@ -668,7 +588,7 @@ export function applyEventChoice(
             fac.pacifiedUntilYear = card.year + 10;
           }
           map.chronicle.unshift({
-            id: `civ_${card.year}_${Math.floor(Math.random() * 99999)}`,
+            id: `civ_${card.year}_${Math.floor(rng() * 99999)}`,
             year: card.year,
             category: 'war',
             dynastyId: dyn.id,
@@ -686,7 +606,7 @@ export function applyEventChoice(
   }
 
   const entry: ChronicleEntry = {
-    id: `evt_res_${card.year}_${Math.floor(Math.random() * 99999)}`,
+    id: `evt_res_${card.year}_${Math.floor(rng() * 99999)}`,
     year: card.year,
     category: 'event',
     dynastyId: card.dynastyId,
@@ -721,6 +641,7 @@ export function startScheme(
   type: SchemeType,
   ownerDynastyId: string,
   targetCharId: string,
+  rng: RngFn = Math.random,
 ): { ok: true; nextMap: HexMapData; message: string } | { ok: false; error: string } {
   const ownerChar = findRulerForDynasty(prev, ownerDynastyId);
   const targetChar = prev.characters[targetCharId];
@@ -743,7 +664,7 @@ export function startScheme(
   const map = cloneMap(prev);
   const chance = computeSchemeChance(map, type, ownerChar, targetChar);
   const scheme: Scheme = {
-    id: `sch_${type}_${map.settings.currentYear}_${Math.floor(Math.random() * 99999)}`,
+    id: `sch_${type}_${map.settings.currentYear}_${Math.floor(rng() * 99999)}`,
     type,
     ownerDynastyId,
     ownerCharId: ownerChar.id,
@@ -756,7 +677,7 @@ export function startScheme(
   map.schemes.push(scheme);
 
   const entry: ChronicleEntry = {
-    id: `sch_start_${map.settings.currentYear}_${Math.floor(Math.random() * 99999)}`,
+    id: `sch_start_${map.settings.currentYear}_${Math.floor(rng() * 99999)}`,
     year: map.settings.currentYear,
     category: 'diplomacy',
     dynastyId: ownerDynastyId,
