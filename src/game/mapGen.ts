@@ -338,6 +338,8 @@ export function generateHexMap(width: number, height: number, seed: number): Hex
     factions: [],
     grudges: [],
     firedEventIds: [],
+    memories: [],
+    activeArcs: [],
     yearsSinceEvent: 0,
   };
 }

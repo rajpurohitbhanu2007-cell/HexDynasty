@@ -1,6 +1,7 @@
 import { computeCharacterEffects, getEffectiveAttributes, syncHeldHexKeys } from './dynastyData';
 import { pickRegisteredEvent } from './eventRegistry';
 import { cloneMap } from './mapStore';
+import { recordMemory } from './memory';
 import type { RngFn } from './turnChanges';
 import type {
   ActiveEventCard,
@@ -139,6 +140,21 @@ export function arrangeMarriage(
 
   if (!evalRes.accepted) {
     adjustOpinion(map, charA.dynastyId, charB.dynastyId, -3);
+    recordMemory(
+      map,
+      {
+        year,
+        kind: 'snub',
+        subjectDynastyId: charB.dynastyId,
+        subjectCharId: charB.id,
+        objectDynastyId: charA.dynastyId,
+        objectCharId: charA.id,
+        reason: `Rejected marriage proposal between ${charA.name} and ${charB.name}`,
+        salience: 1,
+        opinionHint: -5,
+      },
+      rng,
+    );
     const entry: ChronicleEntry = {
       id: `dip_rej_${year}_${Math.floor(rng() * 99999)}`,
       year,
@@ -158,6 +174,21 @@ export function arrangeMarriage(
 
   // Boost opinion & prestige
   adjustOpinion(map, charA.dynastyId, charB.dynastyId, 28);
+  recordMemory(
+    map,
+    {
+      year,
+      kind: 'marriage',
+      subjectDynastyId: charA.dynastyId,
+      subjectCharId: charA.id,
+      objectDynastyId: charB.dynastyId,
+      objectCharId: charB.id,
+      reason: `Joined houses via the marriage of ${charA.name} and ${charB.name}`,
+      salience: 2,
+      opinionHint: 12,
+    },
+    rng,
+  );
   if (dynA) dynA.prestige += 25;
   if (dynB) dynB.prestige += 25;
 
@@ -235,6 +266,19 @@ export function fabricateClaim(
   map.dynasties[claimantDynastyId].prestige -= CLAIM_PRESTIGE_COST;
   map.dynasties[claimantDynastyId].threat = Math.min(100, (map.dynasties[claimantDynastyId].threat ?? 0) + 7);
   adjustOpinion(map, claimantDynastyId, targetDynastyId, -18);
+  recordMemory(
+    map,
+    {
+      year,
+      kind: 'snub',
+      subjectDynastyId: claimantDynastyId,
+      objectDynastyId: targetDynastyId,
+      reason: `Fabricated a rival claim on hex (${hexKey})`,
+      salience: 2,
+      opinionHint: -10,
+    },
+    rng,
+  );
 
   const claim: HexClaim = {
     id: `clm_${year}_${Math.floor(rng() * 99999)}`,
@@ -450,6 +494,19 @@ export function declareBorderWar(
     atkDyn.threat = Math.min(100, (atkDyn.threat ?? 0) + 11);
     defDyn.prestige = Math.max(0, defDyn.prestige - 35);
     atkDyn.treasury.gold += 25;
+    recordMemory(
+      map,
+      {
+        year,
+        kind: 'war_win',
+        subjectDynastyId: claim.claimantDynastyId,
+        objectDynastyId: claim.targetDynastyId,
+        reason: `Seized hex (${claim.hexKey}) in border war`,
+        salience: 3,
+        opinionHint: -15,
+      },
+      rng,
+    );
 
     const entry: ChronicleEntry = {
       id: `war_win_${year}_${Math.floor(rng() * 99999)}`,
@@ -471,6 +528,19 @@ export function declareBorderWar(
   } else {
     atkDyn.prestige = Math.max(0, atkDyn.prestige - 45);
     defDyn.prestige += 65;
+    recordMemory(
+      map,
+      {
+        year,
+        kind: 'war_loss',
+        subjectDynastyId: claim.claimantDynastyId,
+        objectDynastyId: claim.targetDynastyId,
+        reason: `Repelled while assaulting hex (${claim.hexKey})`,
+        salience: 3,
+        opinionHint: -12,
+      },
+      rng,
+    );
 
     const entry: ChronicleEntry = {
       id: `war_loss_${year}_${Math.floor(rng() * 99999)}`,

@@ -1,3 +1,4 @@
+import { getMemoriesBetween } from './memory';
 import type { RngFn } from './turnChanges';
 import type {
   ActiveEventCard,
@@ -394,6 +395,96 @@ export const EVENT_REGISTRY: readonly EventTemplate[] = [
         },
       ],
     }),
+  },
+
+  // Memory-reactive events (cast directly from PoliticalMemory records)
+  {
+    id: 'old_snub_resurfaces',
+    category: 'intrigue',
+    weight: 26,
+    onceScope: 'ruler',
+    condition: ({ map, dynasty, rival }) =>
+      Boolean(
+        rival &&
+          getMemoriesBetween(map, dynasty.id, rival.id).some(
+            (m) => m.kind === 'snub' || m.kind === 'betrayal' || m.kind === 'war_loss',
+          ),
+      ),
+    build: ({ map, dynasty, ruler, rival, year, rng }) => {
+      const mem = getMemoriesBetween(map, dynasty.id, rival!.id).find(
+        (m) => m.kind === 'snub' || m.kind === 'betrayal' || m.kind === 'war_loss',
+      )!;
+      return {
+        id: `evt_snub_${year}_${Math.floor(rng() * 99999)}`,
+        year,
+        dynastyId: dynasty.id,
+        targetDynastyId: rival!.id,
+        characterId: ruler?.id,
+        category: 'intrigue',
+        title: `Old Wound Remembered: ${rival!.name}`,
+        description: `Court elders still speak of ${mem.year}: “${mem.reason}.” Envoys from ${rival!.name} ask whether Dynasty ${dynasty.name} is ready to bury the past.`,
+        choices: [
+          {
+            id: 'forgive_snub',
+            label: 'Extend Reconciliation',
+            summary: `-20 Prestige → +20 Opinion with ${rival!.name}`,
+            effect: { prestige: -20, opinionDelta: 20 },
+            outcomeText: `Old grievances softened as envoys exchanged gifts.`,
+          },
+          {
+            id: 'remember_grudge',
+            label: 'Swear We Never Forget',
+            summary: `+35 Prestige → -10 Opinion with ${rival!.name}`,
+            effect: { prestige: 35, opinionDelta: -10 },
+            outcomeText: `Your bannermen roared approval—the rivalry endures.`,
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: 'debt_of_honor',
+    category: 'wedding',
+    weight: 22,
+    onceScope: 'ruler',
+    condition: ({ map, dynasty, rival }) =>
+      Boolean(
+        rival &&
+          getMemoriesBetween(map, dynasty.id, rival.id).some(
+            (m) => m.kind === 'marriage' || m.kind === 'favor',
+          ),
+      ),
+    build: ({ map, dynasty, ruler, rival, year, rng }) => {
+      const mem = getMemoriesBetween(map, dynasty.id, rival!.id).find(
+        (m) => m.kind === 'marriage' || m.kind === 'favor',
+      )!;
+      return {
+        id: `evt_honor_${year}_${Math.floor(rng() * 99999)}`,
+        year,
+        dynastyId: dynasty.id,
+        targetDynastyId: rival!.id,
+        characterId: ruler?.id,
+        category: 'wedding',
+        title: `Debt of Honor: ${rival!.name}`,
+        description: `Recalling ${mem.year} (“${mem.reason}”), Dynasty ${rival!.name} offers a goodwill gift of coin or veteran guards.`,
+        choices: [
+          {
+            id: 'accept_coin',
+            label: 'Accept Treasury Gift',
+            summary: '+45 Gold, +10 Opinion',
+            effect: { gold: 45, opinionDelta: 10 },
+            outcomeText: `Old friendships proved richer than border tolls.`,
+          },
+          {
+            id: 'accept_guard',
+            label: 'Accept Honor Guard',
+            summary: '+60 Levies, +20 Prestige',
+            effect: { levies: 60, prestige: 20 },
+            outcomeText: `Allied veterans marched beneath your keep’s banner.`,
+          },
+        ],
+      };
+    },
   },
 ];
 

@@ -1,5 +1,6 @@
 import { adjustOpinion, computeSchemeChance, getAlliesForDynasty } from './diplomacy';
 import { pruneDeadRulerEvents } from './eventRegistry';
+import { recordMemory } from './memory';
 import {
   TIER_LABELS,
   TIER_ORDER,
@@ -700,6 +701,23 @@ export function phaseIntrigue(ctx: TurnContext): void {
           opinionPenalty: -40,
           createdYear: year,
         });
+        recordMemory(
+          map,
+          {
+            year,
+            kind: 'betrayal',
+            subjectDynastyId: scheme.ownerDynastyId,
+            subjectCharId: ownerChar.id,
+            objectDynastyId: scheme.targetDynastyId,
+            objectCharId: targetChar.id,
+            reason: discoveredEarly
+              ? `Exposed plotting the murder of ${targetChar.name}`
+              : `Attempted to assassinate ${targetChar.name}`,
+            salience: 3,
+            opinionHint: -20,
+          },
+          rng,
+        );
         logEntry(
           newEntries,
           year,

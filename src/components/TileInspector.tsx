@@ -331,6 +331,13 @@ export function TileInspector({
                   In Coalition vs You
                 </span>
               )}
+              {(map.activeArcs ?? [])
+                .filter((a) => a.dynastyId === owner.dynastyId)
+                .map((arc) => (
+                  <span key={arc.id} className="trait-chip" style={{ borderColor: '#73c6f0', color: '#d0efff' }}>
+                    Arc: {arc.templateId.replace(/_/g, ' ')}
+                  </span>
+                ))}
               {hexClaims.map((clm) => (
                 <span key={clm.id} className="trait-chip" style={{ borderColor: '#e0584e', color: '#ffb4ad' }}>
                   Claim: {map.dynasties[clm.claimantDynastyId]?.name ?? 'Rival'}

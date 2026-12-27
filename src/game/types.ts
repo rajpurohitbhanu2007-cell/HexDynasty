@@ -364,6 +364,45 @@ export interface Scheme {
   startedYear: number;
 }
 
+export type MemoryKind =
+  | 'favor'
+  | 'snub'
+  | 'betrayal'
+  | 'war_loss'
+  | 'war_win'
+  | 'marriage'
+  | 'crisis';
+
+/**
+ * Structured political memory kept for narrative callbacks & UI inspection.
+ * `opinionHint` is strictly for event weighting/display in v0.9 so it never
+ * double-counts on top of `map.opinions` or `map.grudges`.
+ */
+export interface PoliticalMemory {
+  id: string;
+  year: number;
+  kind: MemoryKind;
+  subjectDynastyId: string;
+  subjectCharId?: string;
+  objectDynastyId?: string;
+  objectCharId?: string;
+  reason: string;
+  /** 3 = permanent grudge/honor (pruned last when capping memories) */
+  salience: 1 | 2 | 3;
+  opinionHint: number;
+}
+
+export interface ActiveStoryArc {
+  id: string;
+  templateId: string;
+  dynastyId: string;
+  rivalDynastyId?: string;
+  castCharId?: string;
+  step: number;
+  startedYear: number;
+  lastBeatYear: number;
+}
+
 export interface HexMapData {
   schemaVersion: number;
   settings: MapSettings;
@@ -388,6 +427,10 @@ export interface HexMapData {
   grudges: Grudge[];
   /** Optional milestone event keys (dynasty or ruler scoped); capped & Schema v6 safe */
   firedEventIds?: string[];
+  /** Optional structured political memories (capped at 120, salience 3 preserved) */
+  memories?: PoliticalMemory[];
+  /** Optional concurrent multi-step story arcs (max 3 realm-wide, max 2 per dynasty) */
+  activeArcs?: ActiveStoryArc[];
   /** Years since the last interactive choice event */
   yearsSinceEvent: number;
 }

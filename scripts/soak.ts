@@ -13,6 +13,8 @@ import {
   pruneDeadRulerEvents,
   recordFiredEvent,
 } from '../src/game/eventRegistry.ts';
+import { pruneOldMemories, recordMemory } from '../src/game/memory.ts';
+import { phaseStoryArcs } from '../src/game/storyArcs.ts';
 
 const failures: string[] = [];
 function check(cond: boolean, label: string, detail?: string) {
@@ -167,14 +169,66 @@ check(
   'Harbor Guilds & Silver Tongues gate cleanly on port & alliance',
 );
 
-// 7. Schema v6 user save compatibility check (if local save exists)
+// 7. Track A: Political memory pruning & Story Arc orphan cleanup
+const memMap = generateHexMap(22, 16, 4207);
+const memDynIds = Object.keys(memMap.dynasties);
+const memRng = createSeededRng(333);
+recordMemory(memMap, {
+  year: 1066,
+  kind: 'betrayal',
+  subjectDynastyId: memDynIds[0],
+  objectDynastyId: memDynIds[1],
+  reason: 'Permanent blood betrayal',
+  salience: 3,
+  opinionHint: -20,
+}, memRng);
+for (let i = 0; i < 140; i++) {
+  recordMemory(memMap, {
+    year: 1070 + i,
+    kind: 'snub',
+    subjectDynastyId: memDynIds[0],
+    objectDynastyId: memDynIds[1],
+    reason: `Minor snub #${i}`,
+    salience: 1,
+    opinionHint: -2,
+  }, memRng);
+}
+const prunedMems = pruneOldMemories(memMap.memories ?? []);
+check(
+  prunedMems.length <= 120 && prunedMems.some((m) => m.reason === 'Permanent blood betrayal'),
+  'Memory pruning caps list at 120 while preserving salience=3 entries',
+  `len=${prunedMems.length}`,
+);
+
+memMap.activeArcs = [
+  {
+    id: 'orphan_arc',
+    templateId: 'succession_tension',
+    dynastyId: memDynIds[0],
+    castCharId: 'nonexistent_dead_char',
+    step: 0,
+    startedYear: 1066,
+    lastBeatYear: 1064,
+  },
+];
+phaseStoryArcs(memMap, 1068, [], [], memRng);
+check(
+  !(memMap.activeArcs ?? []).some((a) => a.id === 'orphan_arc'),
+  'phaseStoryArcs orphan-cleanup guard aborts dead-cast arcs cleanly',
+);
+
+// 8. Schema v6 user save compatibility check (if local save exists)
 const savePath = 'save/hexdynasty-4207.json';
 if (fs.existsSync(savePath)) {
   const userRaw = fs.readFileSync(savePath, 'utf8');
   const userLoaded = deserializeMap(userRaw);
   check(
-    userLoaded.ok && userLoaded.data.schemaVersion === 6 && Array.isArray(userLoaded.data.firedEventIds),
-    'User save hexdynasty-4207.json loads cleanly (Schema v6 intact)',
+    userLoaded.ok &&
+      userLoaded.data.schemaVersion === 6 &&
+      Array.isArray(userLoaded.data.firedEventIds) &&
+      Array.isArray(userLoaded.data.memories) &&
+      Array.isArray(userLoaded.data.activeArcs),
+    'User save hexdynasty-4207.json loads cleanly (Schema v6 + v0.9 defaults intact)',
     userLoaded.ok ? userLoaded.warning : userLoaded.error,
   );
 } else {

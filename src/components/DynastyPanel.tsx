@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { getAlliesForDynasty } from '../game/diplomacy';
+import { getRecentMemoriesForChar } from '../game/memory';
 import { DEFAULT_RULESET } from '../game/ruleset';
 import { HeraldicCrest } from './HeraldicCrest';
 import {
@@ -111,6 +112,10 @@ export function DynastyPanel({
   const charHouse = selectedChar ? map.houses[selectedChar.houseId] : null;
   const charAllies = selectedChar ? getAlliesForDynasty(map, selectedChar.dynastyId) : [];
   const dynastyFactions = (map.factions ?? []).filter((f) => f.dynastyId === dynasty.id);
+  const dynastyArcs = (map.activeArcs ?? []).filter((a) => a.dynastyId === dynasty.id);
+  const charMemories = selectedChar
+    ? getRecentMemoriesForChar(map, selectedChar.id, selectedChar.dynastyId, 5)
+    : [];
   const allDynastyHexes = Array.from(new Set(dynastyTitles.flatMap((t) => t.hexKeys)));
 
   const handleSubmitChild = () => {
@@ -353,6 +358,15 @@ export function DynastyPanel({
               Faction Discontent: {dynastyFactions[0].discontent}% ({dynastyFactions[0].type.replace('_', ' ')})
             </span>
           )}
+          {dynastyArcs.map((arc) => (
+            <span
+              key={arc.id}
+              className="trait-chip"
+              style={{ borderColor: '#73c6f0', color: '#d0efff' }}
+            >
+              Arc: {arc.templateId.replace(/_/g, ' ')} (Beat {arc.step + 1})
+            </span>
+          ))}
         </div>
 
         <div className="tree-container">
@@ -608,6 +622,46 @@ export function DynastyPanel({
                   )}
                 </div>
               ))}
+            </div>
+
+            {/* Political Memory */}
+            <div className="dock-section">
+              <div className="section-label">
+                <span>Political Memory ({charMemories.length})</span>
+              </div>
+              {charMemories.length === 0 ? (
+                <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                  No notable favors, snubs, or betrayals recorded yet.
+                </div>
+              ) : (
+                <div className="brush-list">
+                  {charMemories.map((mem) => (
+                    <div key={mem.id} className="house-card">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5 }}>
+                        <strong
+                          style={{
+                            textTransform: 'uppercase',
+                            color:
+                              mem.kind === 'betrayal' || mem.kind === 'war_loss'
+                                ? '#ff968b'
+                                : mem.kind === 'marriage' || mem.kind === 'favor'
+                                  ? '#68d391'
+                                  : '#f2cf72',
+                          }}
+                        >
+                          {mem.kind.replace('_', ' ')}
+                        </strong>
+                        <span style={{ color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>
+                          {mem.year}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                        {mem.reason}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Owned Land & Titles */}

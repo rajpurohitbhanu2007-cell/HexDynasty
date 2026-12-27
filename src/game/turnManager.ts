@@ -10,6 +10,7 @@ import {
   phaseIntrigue,
   type TurnContext,
 } from './simulation';
+import { phaseStoryArcs } from './storyArcs';
 import type { RngFn, TurnChange } from './turnChanges';
 import type { ActiveEventCard, ChronicleEntry, HexMapData } from './types';
 
@@ -43,6 +44,7 @@ export const TURN_PHASES = [
   'economy',
   'demographics',
   'intrigue',
+  'story_arcs',
   'ai_and_factions',
   'events_and_finalize',
 ] as const;
@@ -83,6 +85,9 @@ export function runYearTurn(
 
   // Phase 4b: Occasional ambient flavor event
   phaseFlavorEvents(ctx);
+
+  // Phase 4c: Multi-step data-driven Story Arcs (with orphan cleanup)
+  phaseStoryArcs(ctx.map, ctx.year, ctx.newEntries, ctx.changes, rng);
 
   // Refresh title heirs before AI evaluates power/claims
   for (const title of Object.values(ctx.map.titles)) {

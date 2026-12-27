@@ -30,7 +30,8 @@ export type TurnChangeKind =
   | 'alliance_formed'
   | 'claim_fabricated'
   | 'war_resolved'
-  | 'faction_updated';
+  | 'faction_updated'
+  | 'story_arc_beat';
 
 export interface TurnChange {
   kind: TurnChangeKind;
