@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { getAlliesForDynasty } from '../game/diplomacy';
+import { DEFAULT_RULESET } from '../game/ruleset';
 import { HeraldicCrest } from './HeraldicCrest';
 import {
   TIER_COLORS,
@@ -319,9 +320,23 @@ export function DynastyPanel({
         </div>
 
         <div className="legacy-row">
-          <span className="section-label" style={{ margin: 0 }}>Bloodline Legacies:</span>
+          <span className="section-label" style={{ margin: 0 }}>Government &amp; Legacies:</span>
+          <span
+            className="trait-chip"
+            style={{
+              borderColor: DEFAULT_RULESET.governments[dynasty.governmentTag].color,
+              color: '#f2e8c9',
+            }}
+            title={DEFAULT_RULESET.governments[dynasty.governmentTag].summary}
+          >
+            {DEFAULT_RULESET.governments[dynasty.governmentTag].label}
+          </span>
           {dynasty.legacies.map((leg) => (
-            <span key={leg} className="legacy-chip">
+            <span
+              key={leg}
+              className="legacy-chip"
+              title={DEFAULT_RULESET.legacies[leg]?.summary ?? leg}
+            >
               {leg}
             </span>
           ))}

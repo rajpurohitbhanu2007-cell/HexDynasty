@@ -78,7 +78,7 @@ export function TopBar({
           <path d="M8.5 16h7" strokeLinecap="round" />
         </svg>
         <span className="brand-title">HexDynasty</span>
-        <span className="brand-sub">v0.6</span>
+        <span className="brand-sub">v0.7</span>
       </div>
 
       <div className="toolbar-group" aria-label="Workspace view">

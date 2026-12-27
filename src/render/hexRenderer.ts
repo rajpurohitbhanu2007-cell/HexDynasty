@@ -1,4 +1,5 @@
 import { RESOURCE_MAP, TERRAIN_MAP } from '../game/catalog';
+import { DEFAULT_RULESET } from '../game/ruleset';
 import {
   EDGE_CORNER_PAIRS,
   HEX_SIZE,
@@ -12,7 +13,6 @@ import { computeTileYields } from '../game/mapStore';
 import type {
   CameraState,
   EditorTool,
-  GovernmentType,
   HexKey,
   HexMapData,
   HexTile,
@@ -36,14 +36,6 @@ export interface RenderOptions {
   width: number;
   height: number;
 }
-
-const GOV_COLORS: Record<GovernmentType, string> = {
-  feudal: '#c44536',
-  republic: '#2b9c7e',
-  tribal: '#4e6e8e',
-  theocracy: '#7a4b9e',
-  clan: '#c98a32',
-};
 
 function drawCanvasCrest(
   ctx: CanvasRenderingContext2D,
@@ -720,7 +712,7 @@ export function renderHexMap(ctx: CanvasRenderingContext2D, opts: RenderOptions)
           ctx.fillStyle = tint;
           ctx.fill();
         } else if (mapMode === 'government') {
-          ctx.fillStyle = `${GOV_COLORS[owner.governmentTag]}88`;
+          ctx.fillStyle = `${DEFAULT_RULESET.governments[owner.governmentTag].color}88`;
           ctx.fill();
         } else if (overlays.ownerTint) {
           ctx.fillStyle = `${owner.color}40`;

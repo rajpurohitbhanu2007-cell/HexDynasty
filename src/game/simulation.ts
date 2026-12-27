@@ -9,6 +9,8 @@ import {
   syncHeldHexKeys,
 } from './dynastyData';
 import { cloneMap, computeTileYields } from './mapStore';
+import { evaluateRealmModifiers } from './modifiers';
+import { getDynastyRules } from './ruleset';
 import type {
   ActiveEventCard,
   Character,
@@ -376,15 +378,22 @@ export function advanceYear(
     }
 
     const effects = ruler ? computeCharacterEffects(ruler) : null;
-    const goldMult = 1 + (effects?.goldIncomePct ?? 0) / 100;
-    const levyMult = 1 + (effects?.levyModifierPct ?? 0) / 100;
+    const realmMods = evaluateRealmModifiers(
+      getDynastyRules(dynasty.governmentTag, dynasty.legacies),
+    );
+    const goldMult = 1 + ((effects?.goldIncomePct ?? 0) + realmMods.goldIncomePct) / 100;
+    const levyMult = 1 + ((effects?.levyModifierPct ?? 0) + realmMods.levyModifierPct) / 100;
+    const prestigeMult = 1 + realmMods.prestigePct / 100;
     const foodUpkeep = Math.max(1, Math.floor(livingMembers.length * 1.2));
 
     const goldDelta = Math.round(rawGold * Math.max(0.4, goldMult));
     const foodDelta = Math.round(rawFood - foodUpkeep);
     const prestigeDelta = Math.max(
       2,
-      Math.round(rawPrestige + (ruler ? getEffectiveAttributes(ruler).diplomacy * 0.6 : 0)),
+      Math.round(
+        (rawPrestige + (ruler ? getEffectiveAttributes(ruler).diplomacy * 0.6 : 0)) *
+          Math.max(0.5, prestigeMult),
+      ),
     );
     const totalLevies = Math.max(0, Math.round(rawLevies * 25 * Math.max(0.4, levyMult)));
 
@@ -401,8 +410,12 @@ export function advanceYear(
 
     if (ruler) {
       ruler.prestige += Math.round(prestigeDelta * 0.8);
-      // Small development growth chance on one owned land hex based on ruler learning
-      const devChance = Math.min(0.45, 0.08 + getEffectiveAttributes(ruler).learning * 0.015);
+      // Small development growth chance on one owned land hex based on ruler learning + ruleset modifiers
+      const devChance = Math.min(
+        0.55,
+        (0.08 + getEffectiveAttributes(ruler).learning * 0.015) *
+          (1 + realmMods.devGrowthPct / 100),
+      );
       if (uniqueHexKeys.size > 0 && Math.random() < devChance) {
         const arr = Array.from(uniqueHexKeys);
         const target = map.tiles[arr[Math.floor(Math.random() * arr.length)]];

@@ -2,6 +2,8 @@ import { RESOURCE_MAP, STRUCTURE_MAP, TERRAIN_MAP, ZERO_YIELDS } from './catalog
 import { seedInitialOpinions } from './diplomacy';
 import { pickHeirId, seedDynasticData, syncHeldHexKeys } from './dynastyData';
 import { getNeighborCoord, hexKey } from './hexMath';
+import { evaluateTileModifiers } from './modifiers';
+import { DEFAULT_RULESET, type Ruleset } from './ruleset';
 import {
   CURRENT_SCHEMA_VERSION,
   type Character,
@@ -26,10 +28,14 @@ function addYields(a: HexYields, b: HexYields): HexYields {
   };
 }
 
-export function computeTileYields(tile: HexTile, tiles: Record<HexKey, HexTile>): YieldBreakdown {
-  const terrainDef = TERRAIN_MAP[tile.terrain];
-  const resourceDef = RESOURCE_MAP[tile.resource];
-  const structureDef = STRUCTURE_MAP[tile.structure];
+export function computeTileYields(
+  tile: HexTile,
+  tiles: Record<HexKey, HexTile>,
+  ruleset: Ruleset = DEFAULT_RULESET,
+): YieldBreakdown {
+  const terrainDef = ruleset.terrains[tile.terrain];
+  const resourceDef = ruleset.resources[tile.resource];
+  const structureDef = ruleset.structures[tile.structure];
 
   const base: HexYields = { ...terrainDef.baseYields };
   const resourceBonus: HexYields = { ...resourceDef.yields };
@@ -37,9 +43,7 @@ export function computeTileYields(tile: HexTile, tiles: Record<HexKey, HexTile>)
     ...structureDef.yields,
     defense: structureDef.yields.defense + tile.fortLevel,
   };
-  const adjacencyBonus: HexYields = { ...ZERO_YIELDS };
   const developmentBonus: HexYields = { ...ZERO_YIELDS };
-  const notes: string[] = [];
 
   const neighbors: HexTile[] = [];
   for (let d = 0; d < 6; d++) {
@@ -48,126 +52,12 @@ export function computeTileYields(tile: HexTile, tiles: Record<HexKey, HexTile>)
     if (nt) neighbors.push(nt);
   }
 
-  const hasRiver = tile.riverEdges.length > 0;
-
-  if (tile.structure === 'farm') {
-    if (hasRiver) {
-      adjacencyBonus.food += 1;
-      notes.push('+1 Food (River irrigation)');
-    }
-    if (tile.resource === 'wheat') {
-      adjacencyBonus.food += 1;
-      notes.push('+1 Food (Wheat synergy)');
-    }
-    const adjFarms = neighbors.filter((n) => n.structure === 'farm').length;
-    if (adjFarms > 0) {
-      adjacencyBonus.food += Math.min(2, adjFarms);
-      notes.push(`+${Math.min(2, adjFarms)} Food (Adjacent farms)`);
-    }
-  }
-
-  if (tile.structure === 'mine') {
-    const rocky = neighbors.filter((n) => n.terrain === 'mountain' || n.terrain === 'hills').length;
-    if (rocky > 0) {
-      adjacencyBonus.production += Math.min(3, rocky);
-      adjacencyBonus.gold += Math.min(2, rocky);
-      notes.push(`+${Math.min(3, rocky)} Prod / +${Math.min(2, rocky)} Gold (Mountain/Hill ridge)`);
-    }
-  }
-
-  if (tile.structure === 'lumber_mill') {
-    const woods = neighbors.filter((n) => n.terrain === 'forest').length;
-    if (woods > 0) {
-      adjacencyBonus.production += Math.min(3, woods);
-      notes.push(`+${Math.min(3, woods)} Prod (Adjacent forests)`);
-    }
-    if (hasRiver) {
-      adjacencyBonus.production += 1;
-      notes.push('+1 Prod (River timber drive)');
-    }
-  }
-
-  if (tile.structure === 'market') {
-    const hubs = neighbors.filter(
-      (n) => n.structure === 'city' || n.structure === 'port' || n.structure === 'village',
-    ).length;
-    if (hubs > 0) {
-      adjacencyBonus.gold += hubs * 2;
-      notes.push(`+${hubs * 2} Gold (Nearby trade hubs)`);
-    }
-    if (hasRiver) {
-      adjacencyBonus.gold += 2;
-      notes.push('+2 Gold (River trade)');
-    }
-  }
-
-  if (tile.structure === 'city') {
-    const perks = neighbors.filter((n) => n.structure === 'market' || n.structure === 'port').length;
-    if (perks > 0) {
-      adjacencyBonus.gold += perks * 2;
-      notes.push(`+${perks * 2} Gold (Guild & harbor links)`);
-    }
-    if (hasRiver) {
-      adjacencyBonus.gold += 2;
-      notes.push('+2 Gold (Riverfront city)');
-    }
-  }
-
-  if (tile.structure === 'village') {
-    const farms = neighbors.filter((n) => n.structure === 'farm').length;
-    if (farms > 0) {
-      adjacencyBonus.food += farms;
-      notes.push(`+${farms} Food (Surrounding farms)`);
-    }
-  }
-
-  if (tile.structure === 'castle') {
-    if (tile.terrain === 'hills' || tile.terrain === 'mountain') {
-      adjacencyBonus.defense += 2;
-      notes.push('+2 Defense (High ground keep)');
-    }
-    if (hasRiver) {
-      adjacencyBonus.defense += 2;
-      notes.push('+2 Defense (River moat)');
-    }
-  }
-
-  if (tile.structure === 'temple') {
-    const sacred = neighbors.filter((n) => n.structure === 'wonder' || n.structure === 'city').length;
-    if (sacred > 0) {
-      adjacencyBonus.prestige += sacred * 2;
-      notes.push(`+${sacred * 2} Prestige (Pilgrimage links)`);
-    }
-  }
-
-  if (tile.structure === 'port') {
-    const coastalLinks = neighbors.filter((n) => n.terrain === 'coast' || n.structure === 'city').length;
-    if (coastalLinks > 0) {
-      const bonus = Math.min(4, coastalLinks);
-      adjacencyBonus.gold += bonus * 2;
-      notes.push(`+${bonus * 2} Gold (Sea lanes)`);
-    }
-  }
-
-  if (tile.structure === 'watchtower') {
-    const frontier = neighbors.some((n) => n.ownerId && n.ownerId !== tile.ownerId);
-    if (frontier) {
-      adjacencyBonus.defense += 2;
-      notes.push('+2 Defense (Frontier watch)');
-    }
-    if (tile.terrain === 'hills' || tile.terrain === 'mountain') {
-      adjacencyBonus.defense += 1;
-      notes.push('+1 Defense (Vantage point)');
-    }
-  }
-
-  if (tile.structure === 'wonder') {
-    const awe = neighbors.filter((n) => n.structure === 'city' || n.structure === 'temple').length;
-    if (awe > 0) {
-      adjacencyBonus.prestige += awe * 2;
-      notes.push(`+${awe * 2} Prestige (Pilgrimage center)`);
-    }
-  }
+  // Evaluate all structure adjacency & synergy rules via the typed Ruleset engine
+  const { bonus: adjacencyBonus, notes } = evaluateTileModifiers(
+    structureDef.rules,
+    tile,
+    neighbors,
+  );
 
   // CK3-style Development scaling on land tiles
   if (!terrainDef.isWater && tile.development >= 25) {

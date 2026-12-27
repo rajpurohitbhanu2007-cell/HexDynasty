@@ -2,11 +2,13 @@
 
 A grand strategy prototype combining a **Civilization-style hexagonal grid** (tile properties, buildings, adjacency bonuses) with **Crusader Kings 3-style dynastic gameplay** (characters, houses, bloodlines, traits, governments, succession, and politics).
 
-## Current Milestone: v0.6 — Autonomous AI, Coalitions, Diplomatic Map Modes & Realm Ledger
+## Current Milestone: v0.7a — Unified Ruleset & Typed Modifier Engine
 
 Built with **Vite + React + TypeScript + HTML5 Canvas** with a headless simulation core in `src/game/`.
 
 ### Features
+- **Unified Read-Only Ruleset (`src/game/ruleset.ts`)**: Single registry aggregating terrains, resources, structures (with typed modifier rules), traits, **governments** (with active modifiers & map colors), and **bloodline legacies** (with active modifiers), validated by `validateRuleset()`. Never serialized into save files.
+- **Typed Modifier Engine — "Lite Uniques" (`src/game/modifiers.ts`)**: Strongly typed discriminated unions (`yield_if_river`, `yield_on_resource`, `yield_on_terrain`, `yield_per_adjacent`, `yield_if_adjacent`, `stat_bonus`, `realm_pct`) indexed via `ModifierIndex`. Replaces hardcoded structure adjacency `if` blocks in `computeTileYields` (proven 352/352 hex yield parity!) and activates Government & Legacy modifiers in the economy tick.
 - **Hex Grid, Capital Crests & Map Modes (`src/render/hexRenderer.ts`, `src/components/HexCanvas.tsx`)**: Pointy-top axial grid, procedural continents, rivers, adjacency yields, **capital/castle crest shields on Canvas**, outer realm borders, active claim diamonds, and **`Terrain` | `Diplomatic` | `Government`** map modes with live legend.
 - **Autonomous AI Turns, Threat & Coalitions (`src/game/ai.ts`)**: Non-player dynasties spend gold/prestige annually on claims, marriages, sway plots, and border wars against each other and the player. High aggressive expansion (`Threat ≥ 35`) pulls neighbors into **Defensive Coalitions** that reinforce defenders in war.
 - **Succession Factions, Cadet Branches & Counter-Espionage (`src/game/dynastyData.ts`, `src/game/simulation.ts`)**:
