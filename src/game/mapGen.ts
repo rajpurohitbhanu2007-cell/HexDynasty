@@ -8,7 +8,7 @@ import {
   hexKey,
   offsetToAxial,
 } from './hexMath';
-import type { HexKey, HexMapData, HexTile, ResourceType, TerrainType } from './types';
+import { CURRENT_SCHEMA_VERSION, type HexKey, type HexMapData, type HexTile, type ResourceType, type TerrainType } from './types';
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -306,12 +306,13 @@ export function generateHexMap(width: number, height: number, seed: number): Hex
   const seeded = seedDynasticData(owners, tiles, currentYear);
 
   return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
     settings: {
       width,
       height,
       seed,
       name: `Realm #${seed % 10000}`,
-      version: 4,
+      version: CURRENT_SCHEMA_VERSION,
       currentYear,
     },
     tiles,
@@ -333,6 +334,9 @@ export function generateHexMap(width: number, height: number, seed: number): Hex
     claims: [],
     opinions: seedInitialOpinions(Object.keys(seeded.dynasties)),
     schemes: [],
+    defensivePacts: [],
+    factions: [],
+    grudges: [],
     yearsSinceEvent: 0,
   };
 }

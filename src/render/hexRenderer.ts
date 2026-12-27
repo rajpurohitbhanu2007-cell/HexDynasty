@@ -12,9 +12,11 @@ import { computeTileYields } from '../game/mapStore';
 import type {
   CameraState,
   EditorTool,
+  GovernmentType,
   HexKey,
   HexMapData,
   HexTile,
+  MapMode,
   OverlayState,
   RealmOwner,
   StructureType,
@@ -24,6 +26,8 @@ export interface RenderOptions {
   map: HexMapData;
   camera: CameraState;
   overlays: OverlayState;
+  mapMode: MapMode;
+  activeDynastyId: string;
   selectedKey: HexKey | null;
   hoverKey: HexKey | null;
   hoverEdge: number | null;
@@ -31,6 +35,120 @@ export interface RenderOptions {
   brushRadius: number;
   width: number;
   height: number;
+}
+
+const GOV_COLORS: Record<GovernmentType, string> = {
+  feudal: '#c44536',
+  republic: '#2b9c7e',
+  tribal: '#4e6e8e',
+  theocracy: '#7a4b9e',
+  clan: '#c98a32',
+};
+
+function drawCanvasCrest(
+  ctx: CanvasRenderingContext2D,
+  dynastyId: string,
+  color: string,
+  borderColor: string,
+  x: number,
+  y: number,
+  scale = 0.52,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // Shield path centered near (0,0)
+  ctx.beginPath();
+  ctx.moveTo(-14, -18);
+  ctx.lineTo(14, -18);
+  ctx.lineTo(14, 2);
+  ctx.quadraticCurveTo(14, 14, 0, 20);
+  ctx.quadraticCurveTo(-14, 14, -14, 2);
+  ctx.closePath();
+
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = color;
+  ctx.fillRect(-16, -20, 32, 42);
+
+  const id = dynastyId.toLowerCase();
+  ctx.fillStyle = '#f4ebd0';
+  ctx.strokeStyle = '#1b1a16';
+  ctx.lineWidth = 1.2;
+
+  if (id.includes('valen')) {
+    ctx.fillStyle = 'rgba(20,16,20,0.5)';
+    ctx.beginPath();
+    ctx.moveTo(-16, 10);
+    ctx.lineTo(0, -6);
+    ctx.lineTo(16, 10);
+    ctx.lineTo(16, 22);
+    ctx.lineTo(-16, 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#f4ebd0';
+    ctx.fillRect(-6, -5, 12, 12);
+    ctx.fillRect(-8, -10, 4, 7);
+    ctx.fillRect(4, -10, 4, 7);
+  } else if (id.includes('solis') || id.includes('solari')) {
+    ctx.fillStyle = '#ffe27a';
+    ctx.beginPath();
+    ctx.arc(0, -1, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fff5cc';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 8, -1 + Math.sin(a) * 8);
+      ctx.lineTo(Math.cos(a) * 12, -1 + Math.sin(a) * 12);
+      ctx.stroke();
+    }
+  } else if (id.includes('ironmarch')) {
+    ctx.strokeStyle = '#e2edf8';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-8, 9);
+    ctx.lineTo(8, -9);
+    ctx.moveTo(8, 9);
+    ctx.lineTo(-8, -9);
+    ctx.stroke();
+  } else if (id.includes('emerald') || id.includes('voss')) {
+    ctx.strokeStyle = '#eefaf2';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.lineTo(0, 9);
+    ctx.moveTo(-6, -3);
+    ctx.lineTo(6, -3);
+    ctx.arc(0, 2, 7, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#f0d9ff';
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.quadraticCurveTo(8, -1, 5, 7);
+    ctx.quadraticCurveTo(0, 12, -5, 7);
+    ctx.quadraticCurveTo(-8, -1, 0, -11);
+    ctx.fill();
+  }
+
+  ctx.restore();
+
+  // Metallic shield outline
+  ctx.beginPath();
+  ctx.moveTo(-14, -18);
+  ctx.lineTo(14, -18);
+  ctx.lineTo(14, 2);
+  ctx.quadraticCurveTo(14, 14, 0, 20);
+  ctx.quadraticCurveTo(-14, 14, -14, 2);
+  ctx.closePath();
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 2.8;
+  ctx.stroke();
+
+  ctx.restore();
 }
 
 function traceHex(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number): void {
@@ -501,7 +619,20 @@ function drawStructureIcon(
 }
 
 export function renderHexMap(ctx: CanvasRenderingContext2D, opts: RenderOptions): void {
-  const { map, camera, overlays, selectedKey, hoverKey, hoverEdge, activeTool, brushRadius, width, height } = opts;
+  const {
+    map,
+    camera,
+    overlays,
+    mapMode,
+    activeDynastyId,
+    selectedKey,
+    hoverKey,
+    hoverEdge,
+    activeTool,
+    brushRadius,
+    width,
+    height,
+  } = opts;
 
   ctx.save();
   // Deep atmospheric atlas background
@@ -519,6 +650,27 @@ export function renderHexMap(ctx: CanvasRenderingContext2D, opts: RenderOptions)
   for (const o of map.owners) {
     ownerMap.set(o.id, o);
   }
+
+  // Precompute diplomatic sets for quick mapMode tinting
+  const allySet = new Set<string>();
+  const pactSet = new Set<string>();
+  const hostileSet = new Set<string>();
+  for (const a of map.alliances ?? []) {
+    if (a.dynastyA === activeDynastyId) allySet.add(a.dynastyB);
+    if (a.dynastyB === activeDynastyId) allySet.add(a.dynastyA);
+  }
+  for (const p of map.defensivePacts ?? []) {
+    if (p.targetDynastyId === activeDynastyId) {
+      for (const m of p.memberDynastyIds) pactSet.add(m);
+    }
+  }
+  for (const g of map.grudges ?? []) {
+    if (g.victimDynastyId === activeDynastyId) hostileSet.add(g.offenderDynastyId);
+    if (g.offenderDynastyId === activeDynastyId) hostileSet.add(g.victimDynastyId);
+  }
+  const claimedHexSet = new Set<string>(
+    (map.claims ?? []).map((c) => c.hexKey),
+  );
 
   // Visible world rectangle for culling
   const halfW = width / (2 * camera.zoom) + HEX_SIZE * 2;
@@ -551,12 +703,29 @@ export function renderHexMap(ctx: CanvasRenderingContext2D, opts: RenderOptions)
       ctx.fill();
     }
 
-    // Ownership tint overlay
-    if (overlays.ownerTint && tile.ownerId) {
+    // Ownership / Diplomatic / Government tint overlay
+    if (tile.ownerId) {
       const owner = ownerMap.get(tile.ownerId);
       if (owner) {
-        ctx.fillStyle = `${owner.color}40`;
-        ctx.fill();
+        if (mapMode === 'diplomatic') {
+          const dId = owner.dynastyId ?? '';
+          const tint =
+            dId === activeDynastyId
+              ? 'rgba(226, 182, 70, 0.56)'
+              : allySet.has(dId)
+                ? 'rgba(62, 199, 129, 0.54)'
+                : claimedHexSet.has(tile.key) || pactSet.has(dId) || hostileSet.has(dId)
+                  ? 'rgba(224, 88, 78, 0.54)'
+                  : 'rgba(110, 126, 148, 0.42)';
+          ctx.fillStyle = tint;
+          ctx.fill();
+        } else if (mapMode === 'government') {
+          ctx.fillStyle = `${GOV_COLORS[owner.governmentTag]}88`;
+          ctx.fill();
+        } else if (overlays.ownerTint) {
+          ctx.fillStyle = `${owner.color}40`;
+          ctx.fill();
+        }
       }
     }
 
@@ -660,6 +829,44 @@ export function renderHexMap(ctx: CanvasRenderingContext2D, opts: RenderOptions)
     if (overlays.structures && tile.structure !== 'none' && camera.zoom > 0.34) {
       const sScale = Math.min(1.08, Math.max(0.75, 0.94));
       drawStructureIcon(ctx, tile.structure, cx, cy - (overlays.yields ? 4 : 1), sScale);
+    }
+
+    // Capital / major holding heraldic crest overlay directly on map
+    if (
+      tile.ownerId &&
+      (tile.structure === 'castle' || tile.structure === 'city' || tile.structure === 'temple' || tile.structure === 'wonder') &&
+      camera.zoom > 0.45
+    ) {
+      const owner = ownerMap.get(tile.ownerId);
+      if (owner) {
+        drawCanvasCrest(
+          ctx,
+          owner.dynastyId ?? owner.id,
+          owner.color,
+          owner.borderColor,
+          cx - HEX_SIZE * 0.46,
+          cy - HEX_SIZE * 0.36,
+          0.44,
+        );
+      }
+    }
+
+    // Active Claim diamond marker
+    if (claimedHexSet.has(tile.key) && camera.zoom > 0.4) {
+      ctx.save();
+      ctx.translate(cx + HEX_SIZE * 0.46, cy + HEX_SIZE * 0.02);
+      ctx.fillStyle = '#e0584e';
+      ctx.strokeStyle = '#ffe5e3';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.lineTo(6, 0);
+      ctx.lineTo(0, 6);
+      ctx.lineTo(-6, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     if (overlays.resources && tile.resource !== 'none' && camera.zoom > 0.52) {

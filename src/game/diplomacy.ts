@@ -229,6 +229,7 @@ export function fabricateClaim(
   const year = map.settings.currentYear;
   map.dynasties[claimantDynastyId].treasury.gold -= CLAIM_GOLD_COST;
   map.dynasties[claimantDynastyId].prestige -= CLAIM_PRESTIGE_COST;
+  map.dynasties[claimantDynastyId].threat = Math.min(100, (map.dynasties[claimantDynastyId].threat ?? 0) + 12);
   adjustOpinion(map, claimantDynastyId, targetDynastyId, -18);
 
   const claim: HexClaim = {
@@ -294,8 +295,21 @@ export function previewWarPower(
   const defAlliesRaw = getAlliesForDynasty(map, defenderDynastyId).filter(
     (d) => d.id !== attackerDynastyId,
   );
-  const atkAllies = atkAlliesRaw.filter((d) => !defAlliesRaw.some((x) => x.id === d.id));
-  const defAllies = defAlliesRaw.filter((d) => !atkAlliesRaw.some((x) => x.id === d.id));
+  // Defensive coalition members automatically defend against the high-threat attacker
+  const pactMembers = (map.defensivePacts ?? [])
+    .filter((p) => p.targetDynastyId === attackerDynastyId)
+    .flatMap((p) => p.memberDynastyIds)
+    .filter((id) => id !== attackerDynastyId && id !== defenderDynastyId)
+    .map((id) => map.dynasties[id])
+    .filter((d): d is Dynasty => Boolean(d));
+  const defAlliesCombined = [...defAlliesRaw];
+  for (const pm of pactMembers) {
+    if (!defAlliesCombined.some((d) => d.id === pm.id)) {
+      defAlliesCombined.push(pm);
+    }
+  }
+  const atkAllies = atkAlliesRaw.filter((d) => !defAlliesCombined.some((x) => x.id === d.id));
+  const defAllies = defAlliesCombined.filter((d) => !atkAlliesRaw.some((x) => x.id === d.id));
 
   const atkBase = atkDyn?.treasury.levies ?? 200;
   const defBase = defDyn?.treasury.levies ?? 200;
@@ -398,6 +412,7 @@ export function declareBorderWar(
     }
 
     atkDyn.prestige += 80;
+    atkDyn.threat = Math.min(100, (atkDyn.threat ?? 0) + 18);
     defDyn.prestige = Math.max(0, defDyn.prestige - 35);
     atkDyn.treasury.gold += 25;
 
@@ -597,6 +612,66 @@ export function applyEventChoice(
       const ch = map.characters[card.characterId];
       if (!ch.traitIds.includes(fx.addTraitId)) {
         ch.traitIds.push(fx.addTraitId);
+      }
+    }
+    if (fx.factionAction) {
+      const fac = (map.factions ?? []).find((f) => f.dynastyId === card.dynastyId);
+      if (fac) {
+        if (fx.factionAction === 'concede') {
+          const leader = map.characters[fac.leaderCharId];
+          if (leader) {
+            // Grant cadet branch status / autonomy and reduce discontent
+            const existingHouse = map.houses[leader.houseId];
+            if (existingHouse && !existingHouse.isCadetBranch) {
+              const hsId = `hs_${dyn.id}_cadet_${card.year}`;
+              map.houses[hsId] = {
+                id: hsId,
+                dynastyId: dyn.id,
+                name: `House ${dyn.name}-${leader.name.split(' ')[0]}`,
+                motto: `Autonomy Won in ${card.year}`,
+                color: '#7c5368',
+                borderColor: '#d99ec2',
+                founderId: leader.id,
+                headId: leader.id,
+                prestige: 140,
+                isCadetBranch: true,
+              };
+              leader.houseId = hsId;
+            }
+          }
+          map.factions = map.factions.filter((f) => f.id !== fac.id);
+        } else if (fx.factionAction === 'buy') {
+          fac.discontent = 18;
+        } else if (fx.factionAction === 'civil_war') {
+          const ruler = findRulerForDynasty(map, dyn.id);
+          const rulerPower =
+            dyn.treasury.levies *
+            (1 + ((ruler ? computeCharacterEffects(ruler).levyModifierPct : 0) / 100));
+          const rebelPower = dyn.treasury.levies * (fac.strengthPct / 100);
+          const won = rulerPower * (0.85 + Math.random() * 0.35) >= rebelPower;
+          dyn.treasury.levies = Math.max(40, Math.round(dyn.treasury.levies * (won ? 0.85 : 0.65)));
+          if (won) {
+            dyn.prestige += 55;
+            map.factions = map.factions.filter((f) => f.id !== fac.id);
+          } else {
+            dyn.prestige = Math.max(0, dyn.prestige - 60);
+            dyn.treasury.gold = Math.max(0, dyn.treasury.gold - 30);
+            fac.discontent = 40;
+          }
+          map.chronicle.unshift({
+            id: `civ_${card.year}_${Math.floor(Math.random() * 99999)}`,
+            year: card.year,
+            category: 'war',
+            dynastyId: dyn.id,
+            characterId: fac.leaderCharId,
+            title: won
+              ? `Civil War Won: ${dyn.name} Crushed Rebels`
+              : `Civil War Lost: Concessions Forced in ${dyn.name}`,
+            detail: won
+              ? `Royal forces broke the faction (${Math.round(rulerPower)} vs ${Math.round(rebelPower)}). +55 Prestige.`
+              : `Rebels overwhelmed royal levies (${Math.round(rulerPower)} vs ${Math.round(rebelPower)}). -60 Prestige, -30 Gold.`,
+          });
+        }
       }
     }
   }

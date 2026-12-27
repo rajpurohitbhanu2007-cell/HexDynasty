@@ -12,6 +12,7 @@ const CATEGORY_LABEL: Record<ActiveEventCard['category'], string> = {
   raid: 'Border Raid',
   trade: 'Guild Charter',
   intrigue: 'Court Intrigue',
+  faction: 'Faction Crisis',
 };
 
 export function EventModal({ event, dynastyName, onChoose }: EventModalProps) {

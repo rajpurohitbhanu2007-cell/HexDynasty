@@ -11,6 +11,7 @@ import type {
   EditorTool,
   HexKey,
   HexMapData,
+  MapMode,
   OverlayState,
 } from '../game/types';
 import { renderHexMap } from '../render/hexRenderer';
@@ -20,6 +21,8 @@ interface HexCanvasProps {
   camera: CameraState;
   onCameraChange: (next: CameraState) => void;
   overlays: OverlayState;
+  mapMode: MapMode;
+  activeDynastyId: string;
   selectedKey: HexKey | null;
   hoverKey: HexKey | null;
   hoverEdge: number | null;
@@ -39,6 +42,8 @@ export function HexCanvas({
   camera,
   onCameraChange,
   overlays,
+  mapMode,
+  activeDynastyId,
   selectedKey,
   hoverKey,
   hoverEdge,
@@ -119,6 +124,8 @@ export function HexCanvas({
         map,
         camera,
         overlays,
+        mapMode,
+        activeDynastyId,
         selectedKey,
         hoverKey,
         hoverEdge,
@@ -134,7 +141,7 @@ export function HexCanvas({
     const ro = new ResizeObserver(draw);
     ro.observe(wrap);
     return () => ro.disconnect();
-  }, [map, camera, overlays, selectedKey, hoverKey, hoverEdge, activeTool, brushRadius]);
+  }, [map, camera, overlays, mapMode, activeDynastyId, selectedKey, hoverKey, hoverEdge, activeTool, brushRadius]);
 
   const screenToWorld = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -307,6 +314,25 @@ export function HexCanvas({
       <div className="canvas-hint">
         Drag (or Right/Space+Drag) to pan · Scroll to zoom · V Select · B Paint · E Erase · R River · I Pick · Ctrl+Z Undo
       </div>
+      {mapMode !== 'terrain' && (
+        <div className="map-legend">
+          {mapMode === 'diplomatic' ? (
+            <>
+              <span><i style={{ background: '#e2b646' }} /> Your Realm</span>
+              <span><i style={{ background: '#3ec781' }} /> Ally</span>
+              <span><i style={{ background: '#e0584e' }} /> Claim / Pact / Grudge</span>
+              <span><i style={{ background: '#5e6d80' }} /> Neutral</span>
+            </>
+          ) : (
+            <>
+              <span><i style={{ background: '#c44536' }} /> Feudal</span>
+              <span><i style={{ background: '#2b9c7e' }} /> Republic</span>
+              <span><i style={{ background: '#4e6e8e' }} /> Tribal</span>
+              <span><i style={{ background: '#7a4b9e' }} /> Theocracy</span>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

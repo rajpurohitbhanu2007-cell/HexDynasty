@@ -2,16 +2,17 @@ import { RESOURCE_MAP, STRUCTURE_MAP, TERRAIN_MAP, ZERO_YIELDS } from './catalog
 import { seedInitialOpinions } from './diplomacy';
 import { seedDynasticData } from './dynastyData';
 import { getNeighborCoord, hexKey } from './hexMath';
-import type {
-  Character,
-  Dynasty,
-  HexKey,
-  HexMapData,
-  HexTile,
-  HexYields,
-  House,
-  Title,
-  YieldBreakdown,
+import {
+  CURRENT_SCHEMA_VERSION,
+  type Character,
+  type Dynasty,
+  type HexKey,
+  type HexMapData,
+  type HexTile,
+  type HexYields,
+  type House,
+  type Title,
+  type YieldBreakdown,
 } from './types';
 
 function addYields(a: HexYields, b: HexYields): HexYields {
@@ -226,6 +227,7 @@ export function cloneMap(map: HexMapData): HexMapData {
     titles[k] = { ...v, hexKeys: [...v.hexKeys] };
   }
   return {
+    schemaVersion: map.schemaVersion ?? CURRENT_SCHEMA_VERSION,
     settings: { ...map.settings },
     tiles,
     owners: map.owners.map((o) => ({ ...o })),
@@ -238,6 +240,9 @@ export function cloneMap(map: HexMapData): HexMapData {
     claims: map.claims.map((c) => ({ ...c })),
     opinions: { ...map.opinions },
     schemes: (map.schemes ?? []).map((s) => ({ ...s })),
+    defensivePacts: (map.defensivePacts ?? []).map((p) => ({ ...p, memberDynastyIds: [...p.memberDynastyIds] })),
+    factions: (map.factions ?? []).map((f) => ({ ...f })),
+    grudges: (map.grudges ?? []).map((g) => ({ ...g })),
     yearsSinceEvent: map.yearsSinceEvent ?? 0,
   };
 }
@@ -248,7 +253,7 @@ export function serializeMap(map: HexMapData): string {
 
 export function deserializeMap(
   raw: string,
-): { ok: true; data: HexMapData } | { ok: false; error: string } {
+): { ok: true; data: HexMapData; warning?: string } | { ok: false; error: string } {
   try {
     const parsed = JSON.parse(raw) as Partial<HexMapData>;
     if (!parsed || typeof parsed !== 'object') {
@@ -318,6 +323,7 @@ export function deserializeMap(
     for (const [id, d] of Object.entries(dynData.dynasties)) {
       normalizedDynasties[id] = {
         ...d,
+        threat: typeof d.threat === 'number' ? d.threat : 0,
         successionLaw: d.successionLaw === 'partition' ? 'partition' : 'primogeniture',
         treasury: d.treasury ?? {
           gold: 120,
@@ -342,15 +348,30 @@ export function deserializeMap(
           },
         ];
 
+    const incomingSchema =
+      typeof parsed.schemaVersion === 'number'
+        ? parsed.schemaVersion
+        : typeof parsed.settings.version === 'number'
+          ? parsed.settings.version
+          : 1;
+    const warning =
+      incomingSchema > CURRENT_SCHEMA_VERSION
+        ? `Save uses newer schema v${incomingSchema} (current is v${CURRENT_SCHEMA_VERSION}); loaded safely with defaults.`
+        : incomingSchema < CURRENT_SCHEMA_VERSION
+          ? `Upgraded older save from schema v${incomingSchema} → v${CURRENT_SCHEMA_VERSION}.`
+          : undefined;
+
     return {
       ok: true,
+      warning,
       data: {
+        schemaVersion: CURRENT_SCHEMA_VERSION,
         settings: {
           width: parsed.settings.width,
           height: parsed.settings.height,
           seed: typeof parsed.settings.seed === 'number' ? parsed.settings.seed : 1,
           name: typeof parsed.settings.name === 'string' ? parsed.settings.name : 'Imported Map',
-          version: 4,
+          version: CURRENT_SCHEMA_VERSION,
           currentYear,
         },
         tiles: normalizedTiles,
@@ -367,6 +388,9 @@ export function deserializeMap(
             ? parsed.opinions
             : seedInitialOpinions(Object.keys(normalizedDynasties)),
         schemes: Array.isArray(parsed.schemes) ? parsed.schemes : [],
+        defensivePacts: Array.isArray(parsed.defensivePacts) ? parsed.defensivePacts : [],
+        factions: Array.isArray(parsed.factions) ? parsed.factions : [],
+        grudges: Array.isArray(parsed.grudges) ? parsed.grudges : [],
         yearsSinceEvent: typeof parsed.yearsSinceEvent === 'number' ? parsed.yearsSinceEvent : 0,
       },
     };

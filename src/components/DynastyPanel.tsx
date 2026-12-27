@@ -34,6 +34,7 @@ interface DynastyPanelProps {
   onAddChild: (parentId: string, name: string, gender: Gender) => void;
   onAddSpouse: (charId: string, name: string, gender: Gender) => void;
   onToggleTrait: (charId: string, traitId: string) => void;
+  onFoundCadetBranch: (founderId: string, name: string, motto: string) => void;
   onCloseToMap: () => void;
 }
 
@@ -50,6 +51,7 @@ export function DynastyPanel({
   onAddChild,
   onAddSpouse,
   onToggleTrait,
+  onFoundCadetBranch,
   onCloseToMap,
 }: DynastyPanelProps) {
   const [aliveOnly, setAliveOnly] = useState(false);
@@ -107,6 +109,7 @@ export function DynastyPanel({
   const heldTitles = selectedChar ? getHeldTitles(selectedChar.id, map.titles) : [];
   const charHouse = selectedChar ? map.houses[selectedChar.houseId] : null;
   const charAllies = selectedChar ? getAlliesForDynasty(map, selectedChar.dynastyId) : [];
+  const dynastyFactions = (map.factions ?? []).filter((f) => f.dynastyId === dynasty.id);
   const allDynastyHexes = Array.from(new Set(dynastyTitles.flatMap((t) => t.hexKeys)));
 
   const handleSubmitChild = () => {
@@ -322,6 +325,19 @@ export function DynastyPanel({
               {leg}
             </span>
           ))}
+          {dynasty.threat > 0 && (
+            <span
+              className="trait-chip"
+              style={{ marginLeft: 'auto', borderColor: dynasty.threat >= 35 ? '#ff7d6b' : '#d9b153', color: dynasty.threat >= 35 ? '#ff968b' : '#f2cf72' }}
+            >
+              Expansion Threat: {dynasty.threat}/100
+            </span>
+          )}
+          {dynastyFactions.length > 0 && (
+            <span className="trait-chip" style={{ borderColor: '#e08989', color: '#ffd6d1' }}>
+              Faction Discontent: {dynastyFactions[0].discontent}% ({dynastyFactions[0].type.replace('_', ' ')})
+            </span>
+          )}
         </div>
 
         <div className="tree-container">
@@ -419,6 +435,25 @@ export function DynastyPanel({
                 >
                   Focus Land
                 </button>
+                {selectedChar.alive &&
+                  selectedChar.age >= 16 &&
+                  charHouse &&
+                  !(charHouse.headId === selectedChar.id && !charHouse.isCadetBranch) && (
+                    <button
+                      className="btn btn-sm"
+                      style={{ borderColor: '#d99ec2', color: '#f3d1e6' }}
+                      onClick={() =>
+                        onFoundCadetBranch(
+                          selectedChar.id,
+                          `${dynasty.name}-${selectedChar.name.split(' ')[0]}`,
+                          `Branch of ${selectedChar.name}`,
+                        )
+                      }
+                      title="Split into a new Cadet House branch"
+                    >
+                      Cadet House
+                    </button>
+                  )}
               </div>
 
               {(showAddChild || showAddSpouse) && (

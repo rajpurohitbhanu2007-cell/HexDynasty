@@ -361,6 +361,7 @@ export function seedDynasticData(
       foundedYear: founderBirth + 20,
       prestige: 650 + (5 - idx) * 180,
       renown: 240 + (5 - idx) * 60,
+      threat: 0,
       governmentTag: owner.governmentTag,
       successionLaw: idx === 0 || idx === 2 ? 'partition' : 'primogeniture',
       legacies: bp.legacies,
@@ -650,5 +651,70 @@ export function seedDynasticData(
     characters,
     titles,
     owners: updatedOwners,
+  };
+}
+
+/**
+ * Create a new Cadet Branch house led by an ambitious sibling/younger heir.
+ */
+export function foundCadetBranch(
+  map: HexMapData,
+  founderId: string,
+  branchName: string,
+  motto: string,
+): { ok: true; nextMap: HexMapData; houseId: string } | { ok: false; error: string } {
+  const founder = map.characters[founderId];
+  if (!founder || !founder.alive) return { ok: false, error: 'Founder must be alive.' };
+  if (founder.age < 16) return { ok: false, error: 'Founder must be at least 16.' };
+  const dyn = map.dynasties[founder.dynastyId];
+  if (!dyn) return { ok: false, error: 'Dynasty not found.' };
+  const currentHouse = map.houses[founder.houseId];
+  if (currentHouse?.headId === founder.id && !currentHouse.isCadetBranch) {
+    return { ok: false, error: 'The main house head cannot break off a cadet branch.' };
+  }
+
+  const houseId = `hs_${founder.dynastyId}_cadet_${Date.now()}`;
+  const cleanName = branchName.trim() || `${dyn.name}-${founder.name.split(' ')[0]}`;
+  const newHouse: House = {
+    id: houseId,
+    dynastyId: dyn.id,
+    name: cleanName.startsWith('House ') ? cleanName : `House ${cleanName}`,
+    motto: motto.trim() || `${dyn.motto} — Branch`,
+    color: '#7c5368',
+    borderColor: '#d99ec2',
+    founderId: founder.id,
+    headId: founder.id,
+    prestige: 120,
+    isCadetBranch: true,
+  };
+
+  const nextChars = { ...map.characters };
+  nextChars[founder.id] = { ...founder, houseId, prestige: founder.prestige + 40 };
+  // Move living children into the new cadet house as well
+  for (const cid of founder.childIds) {
+    if (nextChars[cid]) {
+      nextChars[cid] = { ...nextChars[cid], houseId };
+    }
+  }
+
+  const entry = {
+    id: `cadet_${map.settings.currentYear}_${Math.floor(Math.random() * 99999)}`,
+    year: map.settings.currentYear,
+    category: 'succession' as const,
+    dynastyId: dyn.id,
+    characterId: founder.id,
+    title: `Cadet Branch Founded: ${newHouse.name}`,
+    detail: `${founder.name} broke from the main line to found ${newHouse.name} (“${newHouse.motto}”).`,
+  };
+
+  return {
+    ok: true,
+    houseId,
+    nextMap: {
+      ...map,
+      houses: { ...map.houses, [houseId]: newHouse },
+      characters: nextChars,
+      chronicle: [entry, ...map.chronicle].slice(0, 400),
+    },
   };
 }

@@ -75,6 +75,17 @@ export interface HexClaim {
   createdYear: number;
 }
 
+export const CURRENT_SCHEMA_VERSION = 6;
+
+export interface Grudge {
+  id: string;
+  victimDynastyId: string;
+  offenderDynastyId: string;
+  reason: string;
+  opinionPenalty: number;
+  createdYear: number;
+}
+
 export interface EventChoiceEffect {
   gold?: number;
   food?: number;
@@ -82,6 +93,7 @@ export interface EventChoiceEffect {
   levies?: number;
   opinionDelta?: number;
   addTraitId?: string;
+  factionAction?: 'concede' | 'buy' | 'civil_war';
 }
 
 export interface EventChoice {
@@ -98,7 +110,7 @@ export interface ActiveEventCard {
   dynastyId: string;
   targetDynastyId?: string;
   characterId?: string;
-  category: 'unrest' | 'wedding' | 'raid' | 'trade' | 'intrigue';
+  category: 'unrest' | 'wedding' | 'raid' | 'trade' | 'intrigue' | 'faction';
   title: string;
   description: string;
   choices: EventChoice[];
@@ -129,6 +141,25 @@ export type HexKey = string; // `${q},${r}`
 /**
  * Overarching bloodline / dynasty record.
  */
+export type MapMode = 'terrain' | 'diplomatic' | 'government';
+
+export interface DefensivePact {
+  id: string;
+  targetDynastyId: string;
+  memberDynastyIds: string[];
+  formedYear: number;
+}
+
+export interface Faction {
+  id: string;
+  dynastyId: string;
+  type: 'claimant' | 'liberty' | 'cadet_autonomy';
+  leaderCharId: string;
+  discontent: number; // 0-100
+  strengthPct: number; // relative to liege levies
+  formedYear: number;
+}
+
 export interface Dynasty {
   id: string;
   name: string;
@@ -140,6 +171,8 @@ export interface Dynasty {
   foundedYear: number;
   prestige: number;
   renown: number;
+  /** Aggressive expansion threat (0-100); high threat triggers defensive coalitions */
+  threat: number;
   governmentTag: GovernmentType;
   successionLaw: SuccessionLaw;
   legacies: string[];
@@ -326,6 +359,7 @@ export interface Scheme {
 }
 
 export interface HexMapData {
+  schemaVersion: number;
   settings: MapSettings;
   tiles: Record<HexKey, HexTile>;
   owners: RealmOwner[];
@@ -340,6 +374,12 @@ export interface HexMapData {
   opinions: Record<string, number>;
   /** Active Sway / Assassinate intrigue schemes */
   schemes: Scheme[];
+  /** Defensive coalitions targeting high-threat expansionists */
+  defensivePacts: DefensivePact[];
+  /** Active succession / cadet factions inside realms */
+  factions: Faction[];
+  /** Persistent grudges from exposed assassination plots or betrayals */
+  grudges: Grudge[];
   /** Years since the last interactive choice event */
   yearsSinceEvent: number;
 }

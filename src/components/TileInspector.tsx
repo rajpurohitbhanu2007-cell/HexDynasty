@@ -6,7 +6,7 @@ import {
   TERRAIN_LIST,
   TERRAIN_MAP,
 } from '../game/catalog';
-import { CLAIM_GOLD_COST, CLAIM_PRESTIGE_COST } from '../game/diplomacy';
+import { CLAIM_GOLD_COST, CLAIM_PRESTIGE_COST, getOpinion } from '../game/diplomacy';
 import { TIER_COLORS, TIER_LABELS } from '../game/dynastyData';
 import { computeTileYields } from '../game/mapStore';
 import type { HexMapData, HexTile } from '../game/types';
@@ -277,10 +277,61 @@ export function TileInspector({
           </select>
         </div>
         {owner && (
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8 }}>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>
             Realm: <strong style={{ color: owner.borderColor }}>{owner.name}</strong> ({owner.governmentTag})
           </div>
         )}
+        {owner?.dynastyId && (() => {
+          const d = map.dynasties[owner.dynastyId];
+          const hexClaims = (map.claims ?? []).filter((c) => c.hexKey === tile.key);
+          const grudges = (map.grudges ?? []).filter(
+            (g) =>
+              (g.victimDynastyId === owner.dynastyId && g.offenderDynastyId === activeDynastyId) ||
+              (g.offenderDynastyId === owner.dynastyId && g.victimDynastyId === activeDynastyId),
+          );
+          const inPact = (map.defensivePacts ?? []).some(
+            (p) => p.targetDynastyId === activeDynastyId && p.memberDynastyIds.includes(owner.dynastyId!),
+          );
+          const op = owner.dynastyId !== activeDynastyId ? getOpinion(map, activeDynastyId, owner.dynastyId) : null;
+          if (!d && hexClaims.length === 0 && grudges.length === 0) return null;
+          return (
+            <div className="chip-wrap" style={{ marginBottom: 8 }}>
+              {op !== null && (
+                <span
+                  className="trait-chip"
+                  style={{ borderColor: op >= 20 ? '#68d391' : op < 0 ? '#ff7d6b' : '#d9b153', color: op >= 20 ? '#68d391' : op < 0 ? '#ff7d6b' : '#d9b153' }}
+                >
+                  Opinion {op >= 0 ? '+' : ''}{op}
+                </span>
+              )}
+              {d && d.threat >= 20 && (
+                <span className="trait-chip" style={{ borderColor: '#ff7d6b', color: '#ff968b' }}>
+                  Threat {d.threat}
+                </span>
+              )}
+              {inPact && (
+                <span className="trait-chip" style={{ borderColor: '#ff7d6b', color: '#ffd6d1' }}>
+                  In Coalition vs You
+                </span>
+              )}
+              {hexClaims.map((clm) => (
+                <span key={clm.id} className="trait-chip" style={{ borderColor: '#e0584e', color: '#ffb4ad' }}>
+                  Claim: {map.dynasties[clm.claimantDynastyId]?.name ?? 'Rival'}
+                </span>
+              ))}
+              {grudges.map((g) => (
+                <span
+                  key={g.id}
+                  className="trait-chip"
+                  style={{ borderColor: '#b48ef2', color: '#e5d4ff' }}
+                  title={g.reason}
+                >
+                  Grudge ({g.opinionPenalty})
+                </span>
+              ))}
+            </div>
+          );
+        })()}
         {(() => {
           const linkedTitle = tile.titleId ? map.titles[tile.titleId] : null;
           const holder = linkedTitle?.holderId ? map.characters[linkedTitle.holderId] : null;

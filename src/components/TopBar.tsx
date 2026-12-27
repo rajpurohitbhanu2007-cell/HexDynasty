@@ -1,11 +1,13 @@
 import { useRef } from 'react';
-import type { Dynasty, EditorTool, OverlayState } from '../game/types';
+import type { Dynasty, EditorTool, MapMode, OverlayState } from '../game/types';
 
-export type WorkspaceView = 'map' | 'dynasty' | 'diplomacy';
+export type WorkspaceView = 'map' | 'dynasty' | 'diplomacy' | 'ledger';
 
 interface TopBarProps {
   viewMode: WorkspaceView;
   onViewModeChange: (mode: WorkspaceView) => void;
+  mapMode: MapMode;
+  onMapModeChange: (mode: MapMode) => void;
   currentYear: number;
   activeDynasty: Dynasty | null;
   onAdvanceYear: (years: number) => void;
@@ -46,6 +48,8 @@ const OVERLAY_ITEMS: { id: keyof OverlayState; label: string }[] = [
 export function TopBar({
   viewMode,
   onViewModeChange,
+  mapMode,
+  onMapModeChange,
   currentYear,
   activeDynasty,
   onAdvanceYear,
@@ -74,7 +78,7 @@ export function TopBar({
           <path d="M8.5 16h7" strokeLinecap="round" />
         </svg>
         <span className="brand-title">HexDynasty</span>
-        <span className="brand-sub">v0.5</span>
+        <span className="brand-sub">v0.6</span>
       </div>
 
       <div className="toolbar-group" aria-label="Workspace view">
@@ -96,6 +100,12 @@ export function TopBar({
             onClick={() => onViewModeChange('diplomacy')}
           >
             Diplo &amp; War
+          </button>
+          <button
+            className={viewMode === 'ledger' ? 'active' : ''}
+            onClick={() => onViewModeChange('ledger')}
+          >
+            Ledger
           </button>
         </div>
       </div>
@@ -160,6 +170,19 @@ export function TopBar({
             <button className="btn" onClick={onRecenter} title="Center camera (F)">
               Center
             </button>
+          </div>
+
+          <div className="toolbar-group" aria-label="Map mode">
+            {(['terrain', 'diplomatic', 'government'] as const).map((m) => (
+              <button
+                key={m}
+                className={`overlay-chip ${mapMode === m ? 'active' : ''}`}
+                onClick={() => onMapModeChange(m)}
+                style={{ textTransform: 'capitalize' }}
+              >
+                {m}
+              </button>
+            ))}
           </div>
 
           <div className="toolbar-group" aria-label="Overlays">

@@ -1,3 +1,4 @@
+import { runAutonomousAiAndFactions } from './ai';
 import { adjustOpinion, computeSchemeChance, rollInteractiveEvent } from './diplomacy';
 import {
   TIER_LABELS,
@@ -550,8 +551,14 @@ export function advanceYear(
       continue;
     }
 
-    // Resolve scheme
-    const succeeded = Math.random() * 100 < scheme.successChance;
+    // Resolve scheme (with counter-espionage discovery check on Assassinate!)
+    const counterDiscoveryChance =
+      scheme.type === 'assassinate'
+        ? Math.max(10, Math.min(70, 22 + (targetEff.intrigue - ownerEff.intrigue) * 5))
+        : 0;
+    const discoveredEarly =
+      scheme.type === 'assassinate' && Math.random() * 100 < counterDiscoveryChance * 0.45;
+    const succeeded = !discoveredEarly && Math.random() * 100 < scheme.successChance;
     if (scheme.type === 'sway') {
       if (succeeded) {
         const boost = 20 + Math.round(ownerEff.diplomacy * 0.7);
@@ -597,13 +604,30 @@ export function advanceYear(
       } else {
         adjustOpinion(map, scheme.ownerDynastyId, scheme.targetDynastyId, -35);
         const ownerDyn = map.dynasties[scheme.ownerDynastyId];
-        if (ownerDyn) ownerDyn.prestige = Math.max(0, ownerDyn.prestige - 25);
+        if (ownerDyn) {
+          ownerDyn.prestige = Math.max(0, ownerDyn.prestige - 25);
+          ownerDyn.threat = Math.min(100, (ownerDyn.threat ?? 0) + 10);
+        }
+        // Leave persistent Grudge modifier on the victim dynasty
+        if (!map.grudges) map.grudges = [];
+        map.grudges.push({
+          id: `grg_${year}_${Math.floor(Math.random() * 99999)}`,
+          victimDynastyId: scheme.targetDynastyId,
+          offenderDynastyId: scheme.ownerDynastyId,
+          reason: discoveredEarly
+            ? `Counter-espionage exposed plot against ${targetChar.name}`
+            : `Failed assassination attempt on ${targetChar.name}`,
+          opinionPenalty: -40,
+          createdYear: year,
+        });
         logEntry(
           newEntries,
           year,
           'diplomacy',
-          `Plot Exposed: ${targetChar.name}`,
-          `${ownerChar.name}'s assassination attempt against ${targetChar.name} failed (-35 Opinion, -25 Prestige).`,
+          discoveredEarly
+            ? `Plot Discovered: ${targetChar.name}`
+            : `Plot Exposed: ${targetChar.name}`,
+          `${ownerChar.name}'s plot against ${targetChar.name} was uncovered (-35 Opinion, -25 Prestige, Grudge added).`,
           { dynastyId: scheme.ownerDynastyId, characterId: targetChar.id },
         );
       }
@@ -666,31 +690,76 @@ export function advanceYear(
     detail: yearSummary,
   };
 
-  const mergedChronicle = [yearHeader, ...newEntries, ...map.chronicle].slice(
+  // 7. Run autonomous AI turns, defensive coalitions & factions
+  const afterAi = runAutonomousAiAndFactions(map, focusDynastyId, newEntries);
+
+  // Check for Cadet Branch / Faction crisis interactive event
+  let triggeredEvent: ActiveEventCard | null = null;
+  const focusId =
+    focusDynastyId && afterAi.dynasties[focusDynastyId]
+      ? focusDynastyId
+      : Object.keys(afterAi.dynasties)[0];
+
+  const crisisFaction = (afterAi.factions ?? []).find(
+    (f) => f.dynastyId === focusId && f.discontent >= 82,
+  );
+  if (crisisFaction && focusId) {
+    const dyn = afterAi.dynasties[focusId];
+    const leader = afterAi.characters[crisisFaction.leaderCharId];
+    triggeredEvent = {
+      id: `fac_evt_${year}_${crisisFaction.id}`,
+      year,
+      dynastyId: focusId,
+      characterId: crisisFaction.leaderCharId,
+      category: 'faction',
+      title: `Cadet Branch Ultimatum: ${leader?.name ?? 'Vassal'}`,
+      description: `${leader?.name ?? 'An ambitious noble'} leads a ${crisisFaction.type.replace('_', ' ')} faction inside Dynasty ${dyn.name} (${crisisFaction.strengthPct}% strength). Decide how to answer their demands.`,
+      choices: [
+        {
+          id: 'concede',
+          label: 'Concede Cadet Autonomy',
+          summary: 'Creates independent Cadet House branch · avoids war',
+          effect: { factionAction: 'concede', prestige: -20 },
+          outcomeText: `${leader?.name ?? 'The leader'} broke away to establish a cadet house.`,
+        },
+        {
+          id: 'buy',
+          label: 'Buy Loyalty with Coin',
+          summary: '-40 Gold, -15 Prestige · lowers faction discontent',
+          effect: { gold: -40, prestige: -15, factionAction: 'buy' },
+          outcomeText: `Gold silenced the plotters and bought fragile peace.`,
+        },
+        {
+          id: 'civil_war',
+          label: 'Fight a Civil War',
+          summary: 'Clash levies vs faction strength · risk prestige & coins',
+          effect: { factionAction: 'civil_war' },
+          outcomeText: `Banners were raised across the realm in open civil war!`,
+        },
+      ],
+    };
+  }
+
+  // Otherwise roll normal interactive choice event every 2-4 years
+  const nextYearsSince = (afterAi.yearsSinceEvent ?? 0) + 1;
+  if (
+    !triggeredEvent &&
+    focusId &&
+    ((nextYearsSince >= 2 && Math.random() < 0.45) || nextYearsSince >= 4)
+  ) {
+    triggeredEvent = rollInteractiveEvent(afterAi, focusId);
+    afterAi.yearsSinceEvent = triggeredEvent ? 0 : nextYearsSince;
+  } else {
+    afterAi.yearsSinceEvent = nextYearsSince;
+  }
+
+  const mergedChronicle = [yearHeader, ...newEntries, ...afterAi.chronicle].slice(
     0,
     MAX_CHRONICLE_ENTRIES,
   );
 
-  // Roll interactive choice event every 2-4 years
-  let triggeredEvent: ActiveEventCard | null = null;
-  const nextYearsSince = (map.yearsSinceEvent ?? 0) + 1;
-  const eventFocusId =
-    focusDynastyId && map.dynasties[focusDynastyId]
-      ? focusDynastyId
-      : Object.keys(map.dynasties)[0];
-
-  if (
-    eventFocusId &&
-    ((nextYearsSince >= 2 && Math.random() < 0.45) || nextYearsSince >= 4)
-  ) {
-    triggeredEvent = rollInteractiveEvent(map, eventFocusId);
-    map.yearsSinceEvent = triggeredEvent ? 0 : nextYearsSince;
-  } else {
-    map.yearsSinceEvent = nextYearsSince;
-  }
-
   const synced = syncHeldHexKeys({
-    ...map,
+    ...afterAi,
     chronicle: mergedChronicle,
   });
 

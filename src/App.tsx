@@ -4,6 +4,7 @@ import { DiplomacyPanel } from './components/DiplomacyPanel';
 import { DynastyPanel } from './components/DynastyPanel';
 import { EventModal } from './components/EventModal';
 import { HexCanvas } from './components/HexCanvas';
+import { LedgerPanel } from './components/LedgerPanel';
 import { SaveLoadModal } from './components/SaveLoadModal';
 import { TileInspector } from './components/TileInspector';
 import { ToolPalette } from './components/ToolPalette';
@@ -17,7 +18,7 @@ import {
   fabricateClaim,
   startScheme,
 } from './game/diplomacy';
-import { pickHeirId, syncHeldHexKeys } from './game/dynastyData';
+import { foundCadetBranch, pickHeirId, syncHeldHexKeys } from './game/dynastyData';
 import {
   HEX_SIZE,
   axialToPixel,
@@ -44,6 +45,7 @@ import type {
   HexKey,
   HexMapData,
   HexTile,
+  MapMode,
   OverlayState,
   PaintLayer,
   ResourceType,
@@ -104,6 +106,7 @@ export default function App() {
 
   const [camera, setCamera] = useState<CameraState>(() => computeMapCenter(map));
   const [viewMode, setViewMode] = useState<WorkspaceView>('map');
+  const [mapMode, setMapMode] = useState<MapMode>('terrain');
   const [selectedDynastyId, setSelectedDynastyId] = useState<string>(
     () => Object.keys(map.dynasties)[0] ?? '',
   );
@@ -793,6 +796,20 @@ export default function App() {
     [pushSnapshot, showToast],
   );
 
+  const handleFoundCadetBranch = useCallback(
+    (founderId: string, name: string, motto: string) => {
+      const res = foundCadetBranch(mapRef.current, founderId, name, motto);
+      if (!res.ok) {
+        showToast(res.error);
+        return;
+      }
+      pushSnapshot();
+      setMap(res.nextMap);
+      showToast(`Cadet branch founded: ${res.nextMap.houses[res.houseId].name}`);
+    },
+    [pushSnapshot, showToast],
+  );
+
   const handleChangeSuccessionLaw = useCallback(
     (dynastyId: string, law: SuccessionLaw) => {
       pushSnapshot();
@@ -882,7 +899,11 @@ export default function App() {
         null,
     );
     setCamera(computeMapCenter(res.data));
-    showToast(`Imported ${Object.keys(res.data.tiles).length} hexes`);
+    showToast(
+      res.warning
+        ? `${res.warning}`
+        : `Imported ${Object.keys(res.data.tiles).length} hexes (schema v${res.data.schemaVersion})`,
+    );
   };
 
   const stats = useMemo(() => getMapStats(map), [map]);
@@ -894,6 +915,8 @@ export default function App() {
       <TopBar
         viewMode={viewMode}
         onViewModeChange={setViewMode}
+        mapMode={mapMode}
+        onMapModeChange={setMapMode}
         currentYear={map.settings.currentYear}
         activeDynasty={activeDynasty}
         onAdvanceYear={handleAdvanceYear}
@@ -944,6 +967,8 @@ export default function App() {
               camera={camera}
               onCameraChange={setCamera}
               overlays={overlays}
+              mapMode={mapMode}
+              activeDynastyId={activeDynasty?.id ?? ''}
               selectedKey={selectedKey}
               hoverKey={hoverKey}
               hoverEdge={hoverEdge}
@@ -998,11 +1023,12 @@ export default function App() {
             onAddChild={handleAddChild}
             onAddSpouse={handleAddSpouse}
             onToggleTrait={handleToggleTrait}
+            onFoundCadetBranch={handleFoundCadetBranch}
             onCloseToMap={() => setViewMode('map')}
           />
           {toast && <div className="toast">{toast}</div>}
         </main>
-      ) : (
+      ) : viewMode === 'diplomacy' ? (
         <main style={{ position: 'relative', display: 'grid', minHeight: 0, overflow: 'hidden' }}>
           <DiplomacyPanel
             map={map}
@@ -1015,6 +1041,17 @@ export default function App() {
             onCancelScheme={handleCancelScheme}
             onFocusHex={handleFocusHex}
             onOpenCharacter={handleOpenCharacter}
+          />
+          {toast && <div className="toast">{toast}</div>}
+        </main>
+      ) : (
+        <main style={{ position: 'relative', display: 'grid', minHeight: 0, overflow: 'hidden' }}>
+          <LedgerPanel
+            map={map}
+            onSelectDynasty={(id) => {
+              setSelectedDynastyId(id);
+              setViewMode('dynasty');
+            }}
           />
           {toast && <div className="toast">{toast}</div>}
         </main>

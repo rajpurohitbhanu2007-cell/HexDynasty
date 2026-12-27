@@ -1034,3 +1034,88 @@ button {
   color: var(--text-muted);
   margin-top: 2px;
 }
+
+/* v0.6 Map Legend, Realm Ledger & Victory Tracker */
+.map-legend {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 10px;
+  padding: 6px 11px;
+  background: rgba(12, 17, 24, 0.9);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--text);
+  pointer-events: none;
+}
+
+.map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.map-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.ledger-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  background: radial-gradient(circle at 50% 20%, #162332 0%, #0b1118 75%);
+}
+
+.ledger-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 14px 18px 22px;
+}
+
+.ledger-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ledger-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 10px;
+  background: #131b26;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  cursor: pointer;
+  flex-wrap: wrap;
+}
+
+.ledger-row:hover {
+  border-color: var(--border-strong);
+  background: #192433;
+}
+
+.ledger-stats {
+  display: flex;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.victory-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: rgba(201, 162, 75, 0.14);
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+}
