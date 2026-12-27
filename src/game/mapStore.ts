@@ -53,8 +53,13 @@ export function computeTileYields(
   }
 
   // Evaluate all structure adjacency & synergy rules via the typed Ruleset engine
+  const featureDef = ruleset.features[tile.feature ?? 'none'];
+  const tileRules =
+    featureDef && featureDef.rules.length > 0
+      ? [...structureDef.rules, ...featureDef.rules]
+      : structureDef.rules;
   const { bonus: adjacencyBonus, notes } = evaluateTileModifiers(
-    structureDef.rules,
+    tileRules,
     tile,
     neighbors,
   );
@@ -168,6 +173,8 @@ export function deserializeMap(
         q: tile.q,
         r: tile.r,
         terrain: tile.terrain && TERRAIN_MAP[tile.terrain] ? tile.terrain : 'grassland',
+        feature:
+          tile.feature === 'woods' || tile.feature === 'wetland' ? tile.feature : 'none',
         elevation: typeof tile.elevation === 'number' ? tile.elevation : 30,
         fertility: typeof tile.fertility === 'number' ? tile.fertility : 50,
         wealth: typeof tile.wealth === 'number' ? tile.wealth : 40,

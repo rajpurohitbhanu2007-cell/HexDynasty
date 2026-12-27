@@ -10,6 +10,9 @@ export type TerrainType =
   | 'marsh'
   | 'snow';
 
+/** Optional layered tile feature inspired by Unciv (non-breaking for Schema v6 saves). */
+export type TileFeature = 'none' | 'woods' | 'wetland';
+
 export type ResourceType =
   | 'none'
   | 'wheat'
@@ -307,6 +310,8 @@ export interface HexTile {
   q: number;
   r: number;
   terrain: TerrainType;
+  /** Optional layered biome feature (e.g. wooded hills); defaults to 'none' on older saves */
+  feature?: TileFeature;
   /** 0-100 */
   elevation: number;
   /** 0-100 */

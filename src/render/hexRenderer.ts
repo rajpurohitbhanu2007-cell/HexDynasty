@@ -729,6 +729,34 @@ export function renderHexMap(ctx: CanvasRenderingContext2D, opts: RenderOptions)
     }
 
     drawTerrainDetail(ctx, tile, cx, cy, HEX_SIZE, camera.zoom);
+
+    // Optional layered tile feature overlay (e.g. wooded hills, wetland plains)
+    if (camera.zoom > 0.38 && tile.feature && tile.feature !== 'none') {
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (tile.feature === 'woods') {
+        const tufts = [
+          { x: -13, y: 10 },
+          { x: 13, y: 9 },
+        ];
+        for (const p of tufts) {
+          ctx.fillStyle = '#244d29';
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y - 9);
+          ctx.lineTo(p.x - 5, p.y + 3);
+          ctx.lineTo(p.x + 5, p.y + 3);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (tile.feature === 'wetland') {
+        ctx.fillStyle = 'rgba(42, 118, 128, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(-10, 12, 6, 2.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(11, 11, 5, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   // Pass 2: Coastline foam where water meets land

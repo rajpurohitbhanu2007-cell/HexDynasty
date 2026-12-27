@@ -1,5 +1,4 @@
-import { runAutonomousAiAndFactions } from './ai';
-import { adjustOpinion, computeSchemeChance, rollInteractiveEvent } from './diplomacy';
+import { adjustOpinion, computeSchemeChance } from './diplomacy';
 import {
   TIER_LABELS,
   TIER_ORDER,
@@ -8,11 +7,10 @@ import {
   pickHeirId,
   syncHeldHexKeys,
 } from './dynastyData';
-import { cloneMap, computeTileYields } from './mapStore';
+import { computeTileYields } from './mapStore';
 import { evaluateRealmModifiers } from './modifiers';
 import { getDynastyRules } from './ruleset';
 import type {
-  ActiveEventCard,
   Character,
   ChronicleCategory,
   ChronicleEntry,
@@ -66,8 +64,6 @@ const FEMALE_NAMES = [
   'Vera',
   'Ysolda',
 ];
-
-const MAX_CHRONICLE_ENTRIES = 400;
 
 function makeId(prefix: string, year: number): string {
   return `${prefix}_${year}_${Math.floor(Math.random() * 1_000_000)}`;
@@ -303,34 +299,26 @@ function executeSuccession(
   }
 }
 
-export interface AdvanceYearResult {
-  nextMap: HexMapData;
+export interface TurnContext {
+  map: HexMapData;
+  year: number;
+  focusDynastyId?: string;
   newEntries: ChronicleEntry[];
-  summary: string;
-  triggeredEvent: ActiveEventCard | null;
+  births: number;
+  deaths: number;
+  successions: number;
+  schemesResolved: number;
 }
 
-export function advanceYear(
-  prev: HexMapData,
-  focusDynastyId?: string,
-): AdvanceYearResult {
-  const map = cloneMap(prev);
-  const year = map.settings.currentYear + 1;
-  map.settings.currentYear = year;
-
-  const newEntries: ChronicleEntry[] = [];
-  let births = 0;
-  let deaths = 0;
-  let successions = 0;
-
-  // 1. Age all living characters
+/** Phase 1: Age living characters and self-heal any vacant titles. */
+export function phaseAgeAndRepair(ctx: TurnContext): void {
+  const { map } = ctx;
   for (const char of Object.values(map.characters)) {
     if (char.alive) {
       char.age += 1;
     }
   }
 
-  // 1b. Self-heal any vacant titles if a dynasty has living members (e.g. after Revive or legacy load)
   for (const dyn of Object.values(map.dynasties)) {
     const fallbackRuler = findPrimaryRulerForDynasty(map, dyn.id);
     if (!fallbackRuler) continue;
@@ -349,8 +337,11 @@ export function advanceYear(
   }
   const healed = syncHeldHexKeys(map);
   map.characters = healed.characters;
+}
 
-  // 2. Annual economy & prestige calculation per dynasty
+/** Phase 2: Annual economy, levies, prestige & development using Ruleset modifiers. */
+export function phaseEconomy(ctx: TurnContext): void {
+  const { map, year, newEntries } = ctx;
   for (const dynasty of Object.values(map.dynasties)) {
     const ruler = findPrimaryRulerForDynasty(map, dynasty.id);
     const livingMembers = Object.values(map.characters).filter(
@@ -410,7 +401,6 @@ export function advanceYear(
 
     if (ruler) {
       ruler.prestige += Math.round(prestigeDelta * 0.8);
-      // Small development growth chance on one owned land hex based on ruler learning + ruleset modifiers
       const devChance = Math.min(
         0.55,
         (0.08 + getEffectiveAttributes(ruler).learning * 0.015) *
@@ -434,8 +424,11 @@ export function advanceYear(
       { dynastyId: dynasty.id, characterId: ruler?.id },
     );
   }
+}
 
-  // 3. Chance-based births for married living couples
+/** Phase 3: Births, age-based mortality, and title succession. */
+export function phaseDemographics(ctx: TurnContext): void {
+  const { map, year, newEntries } = ctx;
   const seenCouples = new Set<string>();
   const charsSnapshot = Object.values(map.characters);
   for (const a of charsSnapshot) {
@@ -470,7 +463,6 @@ export function advanceYear(
       const fatherId = a.gender === 'male' ? a.id : b.gender === 'male' ? b.id : a.id;
       const motherId = a.gender === 'female' ? a.id : b.gender === 'female' ? b.id : b.id;
 
-      // Inherit congenital traits with moderate chance
       const inheritedTraits: string[] = [];
       for (const ct of ['genius', 'strong']) {
         const parentHas = a.traitIds.includes(ct) || b.traitIds.includes(ct);
@@ -512,7 +504,7 @@ export function advanceYear(
       map.characters[childId] = child;
       map.characters[a.id].childIds.push(childId);
       map.characters[b.id].childIds.push(childId);
-      births += 1;
+      ctx.births += 1;
 
       logEntry(
         newEntries,
@@ -525,14 +517,13 @@ export function advanceYear(
     }
   }
 
-  // 4. Age-based mortality & succession
   for (const char of Object.values(map.characters)) {
     if (!char.alive) continue;
     if (Math.random() >= mortalityChanceForAge(char.age)) continue;
 
     char.alive = false;
     char.deathYear = year;
-    deaths += 1;
+    ctx.deaths += 1;
 
     const cause = deathCauseForAge(char.age);
     logEntry(
@@ -546,12 +537,15 @@ export function advanceYear(
 
     const hadTitle = Object.values(map.titles).some((t) => t.holderId === char.id);
     if (hadTitle) {
-      successions += 1;
+      ctx.successions += 1;
       executeSuccession(map, char, year, newEntries);
     }
   }
+}
 
-  // 5b. Progress active Sway / Assassinate schemes
+/** Phase 4: Progress active Sway & Assassinate schemes, counter-espionage, and Blood Grudges. */
+export function phaseIntrigue(ctx: TurnContext): void {
+  const { map, year, newEntries } = ctx;
   const remainingSchemes = [];
   for (const scheme of map.schemes ?? []) {
     const ownerChar = map.characters[scheme.ownerCharId];
@@ -584,7 +578,7 @@ export function advanceYear(
       continue;
     }
 
-    // Resolve scheme (with counter-espionage discovery check on Assassinate!)
+    ctx.schemesResolved += 1;
     const counterDiscoveryChance =
       scheme.type === 'assassinate'
         ? Math.max(10, Math.min(70, 22 + (targetEff.intrigue - ownerEff.intrigue) * 5))
@@ -592,6 +586,7 @@ export function advanceYear(
     const discoveredEarly =
       scheme.type === 'assassinate' && Math.random() * 100 < counterDiscoveryChance * 0.45;
     const succeeded = !discoveredEarly && Math.random() * 100 < scheme.successChance;
+
     if (scheme.type === 'sway') {
       if (succeeded) {
         const boost = 20 + Math.round(ownerEff.diplomacy * 0.7);
@@ -616,11 +611,10 @@ export function advanceYear(
         );
       }
     } else {
-      // Assassinate resolution
       if (succeeded) {
         targetChar.alive = false;
         targetChar.deathYear = year;
-        deaths += 1;
+        ctx.deaths += 1;
         logEntry(
           newEntries,
           year,
@@ -631,7 +625,7 @@ export function advanceYear(
         );
         const hadTitle = Object.values(map.titles).some((t) => t.holderId === targetChar.id);
         if (hadTitle) {
-          successions += 1;
+          ctx.successions += 1;
           executeSuccession(map, targetChar, year, newEntries);
         }
       } else {
@@ -641,7 +635,6 @@ export function advanceYear(
           ownerDyn.prestige = Math.max(0, ownerDyn.prestige - 25);
           ownerDyn.threat = Math.min(100, (ownerDyn.threat ?? 0) + 10);
         }
-        // Leave persistent Grudge modifier on the victim dynasty
         if (!map.grudges) map.grudges = [];
         map.grudges.push({
           id: `grg_${year}_${Math.floor(Math.random() * 99999)}`,
@@ -667,15 +660,11 @@ export function advanceYear(
     }
   }
   map.schemes = remainingSchemes;
+}
 
-  // 6. Refresh all title heirs & sync held hex keys
-  for (const title of Object.values(map.titles)) {
-    if (title.holderId && map.characters[title.holderId]) {
-      title.heirId = pickHeirId(map.characters[title.holderId], map.characters);
-    }
-  }
-
-  // 6. Occasional flavor realm event (~30% chance)
+/** Phase 4b: Occasional ambient flavor realm event (~32% chance). */
+export function phaseFlavorEvents(ctx: TurnContext): void {
+  const { map, year, newEntries } = ctx;
   const allDynasties = Object.values(map.dynasties);
   if (allDynasties.length > 0 && Math.random() < 0.32) {
     const targetDyn = allDynasties[Math.floor(Math.random() * allDynasties.length)];
@@ -712,102 +701,4 @@ export function advanceYear(
       );
     }
   }
-
-  // Header year marker
-  const yearSummary = `${births} birth(s), ${deaths} death(s), ${successions} succession(s)`;
-  const yearHeader: ChronicleEntry = {
-    id: makeId('yr', year),
-    year,
-    category: 'year',
-    title: `Year ${year}`,
-    detail: yearSummary,
-  };
-
-  // 7. Run autonomous AI turns, defensive coalitions & factions
-  const afterAi = runAutonomousAiAndFactions(map, focusDynastyId, newEntries);
-
-  // Check for Cadet Branch / Faction crisis interactive event
-  let triggeredEvent: ActiveEventCard | null = null;
-  const focusId =
-    focusDynastyId && afterAi.dynasties[focusDynastyId]
-      ? focusDynastyId
-      : Object.keys(afterAi.dynasties)[0];
-
-  const crisisFaction = (afterAi.factions ?? []).find(
-    (f) =>
-      f.dynastyId === focusId &&
-      f.discontent >= 82 &&
-      (!f.pacifiedUntilYear || f.pacifiedUntilYear <= year),
-  );
-  if (crisisFaction && focusId) {
-    const dyn = afterAi.dynasties[focusId];
-    const leader = afterAi.characters[crisisFaction.leaderCharId];
-    triggeredEvent = {
-      id: `fac_evt_${year}_${crisisFaction.id}`,
-      year,
-      dynastyId: focusId,
-      characterId: crisisFaction.leaderCharId,
-      category: 'faction',
-      title: `Cadet Branch Ultimatum: ${leader?.name ?? 'Vassal'}`,
-      description: `${leader?.name ?? 'An ambitious noble'} leads a ${crisisFaction.type.replace('_', ' ')} faction inside Dynasty ${dyn.name} (${crisisFaction.strengthPct}% strength). Decide how to answer their demands.`,
-      choices: [
-        {
-          id: 'concede',
-          label: 'Concede Cadet Autonomy',
-          summary: 'Creates independent Cadet House branch · avoids war',
-          effect: { factionAction: 'concede', prestige: -20 },
-          outcomeText: `${leader?.name ?? 'The leader'} broke away to establish a cadet house.`,
-        },
-        {
-          id: 'buy',
-          label: 'Buy Loyalty with Coin',
-          summary: '-40 Gold, -15 Prestige · lowers faction discontent',
-          effect: { gold: -40, prestige: -15, factionAction: 'buy' },
-          outcomeText: `Gold silenced the plotters and bought fragile peace.`,
-        },
-        {
-          id: 'civil_war',
-          label: 'Fight a Civil War',
-          summary: 'Clash levies vs faction strength · risk prestige & coins',
-          effect: { factionAction: 'civil_war' },
-          outcomeText: `Banners were raised across the realm in open civil war!`,
-        },
-      ],
-    };
-  }
-
-  // Otherwise roll normal interactive choice event every 2-4 years
-  const nextYearsSince = (afterAi.yearsSinceEvent ?? 0) + 1;
-  if (
-    !triggeredEvent &&
-    focusId &&
-    ((nextYearsSince >= 2 && Math.random() < 0.45) || nextYearsSince >= 4)
-  ) {
-    triggeredEvent = rollInteractiveEvent(afterAi, focusId);
-    afterAi.yearsSinceEvent = triggeredEvent ? 0 : nextYearsSince;
-  } else {
-    afterAi.yearsSinceEvent = nextYearsSince;
-  }
-
-  // Deduplicate chronicle entries since AI entries were bubbled into newEntries too
-  const seenChronIds = new Set<string>();
-  const mergedChronicle = [yearHeader, ...newEntries, ...afterAi.chronicle]
-    .filter((e) => {
-      if (seenChronIds.has(e.id)) return false;
-      seenChronIds.add(e.id);
-      return true;
-    })
-    .slice(0, MAX_CHRONICLE_ENTRIES);
-
-  const synced = syncHeldHexKeys({
-    ...afterAi,
-    chronicle: mergedChronicle,
-  });
-
-  return {
-    nextMap: synced,
-    newEntries: [yearHeader, ...newEntries],
-    summary: `Year ${year}: ${yearSummary}`,
-    triggeredEvent,
-  };
 }

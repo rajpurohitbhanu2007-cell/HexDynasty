@@ -2,12 +2,14 @@
 
 A grand strategy prototype combining a **Civilization-style hexagonal grid** (tile properties, buildings, adjacency bonuses) with **Crusader Kings 3-style dynastic gameplay** (characters, houses, bloodlines, traits, governments, succession, and politics).
 
-## Current Milestone: v0.7a — Unified Ruleset & Typed Modifier Engine
+## Current Milestone: v0.7b — Phased Turn Pipeline & Layered Tile Features
 
 Built with **Vite + React + TypeScript + HTML5 Canvas** with a headless simulation core in `src/game/`.
 
 ### Features
-- **Unified Read-Only Ruleset (`src/game/ruleset.ts`)**: Single registry aggregating terrains, resources, structures (with typed modifier rules), traits, **governments** (with active modifiers & map colors), and **bloodline legacies** (with active modifiers), validated by `validateRuleset()`. Never serialized into save files.
+- **Phased Turn Pipeline (`src/game/turnManager.ts`)**: Explicit 6-phase macro-first annual turn runner (`age_and_repair` → `economy` → `demographics` → `intrigue` → `ai_and_factions` → `events_and_finalize`) returning structured `PhaseStats`, completely decoupled from React/Canvas.
+- **Layered Tile Features (`feature?: 'none' | 'woods' | 'wetland'`)**: Non-breaking optional tile layer (e.g., *Wooded Hills* adding `+1 Prod, +1 Defense`) evaluated via `DEFAULT_RULESET` and rendered cleanly on Canvas while staying 100% compatible with Schema v6 saves.
+- **Unified Read-Only Ruleset (`src/game/ruleset.ts`)**: Single registry aggregating terrains, features, resources, structures (with typed modifier rules), traits, **governments** (with active modifiers & map colors), and **bloodline legacies** (with active modifiers), validated by `validateRuleset()`. Never serialized into save files.
 - **Typed Modifier Engine — "Lite Uniques" (`src/game/modifiers.ts`)**: Strongly typed discriminated unions (`yield_if_river`, `yield_on_resource`, `yield_on_terrain`, `yield_per_adjacent`, `yield_if_adjacent`, `stat_bonus`, `realm_pct`) indexed via `ModifierIndex`. Replaces hardcoded structure adjacency `if` blocks in `computeTileYields` (proven 352/352 hex yield parity!) and activates Government & Legacy modifiers in the economy tick.
 - **Hex Grid, Capital Crests & Map Modes (`src/render/hexRenderer.ts`, `src/components/HexCanvas.tsx`)**: Pointy-top axial grid, procedural continents, rivers, adjacency yields, **capital/castle crest shields on Canvas**, outer realm borders, active claim diamonds, and **`Terrain` | `Diplomatic` | `Government`** map modes with live legend.
 - **Autonomous AI Turns, Threat & Coalitions (`src/game/ai.ts`)**: Non-player dynasties spend gold/prestige annually on claims, marriages, sway plots, and border wars against each other and the player. High aggressive expansion (`Threat ≥ 35`) pulls neighbors into **Defensive Coalitions** that reinforce defenders in war.

@@ -34,7 +34,7 @@ import {
   getMapStats,
   serializeMap,
 } from './game/mapStore';
-import { advanceYear } from './game/simulation';
+import { runYearTurn } from './game/turnManager';
 import type {
   ActiveEventCard,
   CameraState,
@@ -719,7 +719,7 @@ export default function App() {
       let lastSummary = '';
       let triggered: ActiveEventCard | null = null;
       for (let i = 0; i < years; i++) {
-        const res = advanceYear(working, selectedDynastyId);
+        const res = runYearTurn(working, selectedDynastyId);
         working = res.nextMap;
         lastSummary = res.summary;
         if (res.triggeredEvent && !triggered) {

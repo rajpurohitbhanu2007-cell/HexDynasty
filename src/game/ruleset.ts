@@ -17,7 +17,15 @@ import type {
   ResourceType,
   StructureType,
   TerrainType,
+  TileFeature,
 } from './types';
+
+export interface FeatureDef {
+  id: TileFeature;
+  label: string;
+  summary: string;
+  rules: ModifierRule[];
+}
 
 export interface GovernmentDef {
   id: GovernmentType;
@@ -49,12 +57,39 @@ export interface TraitRulesetEntry extends CharacterTrait {
 export interface Ruleset {
   version: number;
   terrains: Record<TerrainType, TerrainDef>;
+  features: Record<TileFeature, FeatureDef>;
   resources: Record<ResourceType, ResourceDef>;
   structures: Record<StructureType, StructureRulesetEntry>;
   traits: Record<string, TraitRulesetEntry>;
   governments: Record<GovernmentType, GovernmentDef>;
   legacies: Record<string, LegacyDef>;
 }
+
+export const FEATURE_LIST: FeatureDef[] = [
+  { id: 'none', label: 'None', summary: 'No extra feature layer.', rules: [] },
+  {
+    id: 'woods',
+    label: 'Woods',
+    summary: '+1 Prod, +1 Defense (can layer onto hills or plains).',
+    rules: [
+      { kind: 'yield_flat', target: 'tile', yield: 'production', amount: 1, label: 'Wooded tile' },
+      { kind: 'yield_flat', target: 'tile', yield: 'defense', amount: 1, label: 'Tree cover' },
+    ],
+  },
+  {
+    id: 'wetland',
+    label: 'Wetland',
+    summary: '+1 Food, +1 Defense (marshy reeds & flooded ditches).',
+    rules: [
+      { kind: 'yield_flat', target: 'tile', yield: 'food', amount: 1, label: 'Wetland flora' },
+      { kind: 'yield_flat', target: 'tile', yield: 'defense', amount: 1, label: 'Boggy footing' },
+    ],
+  },
+];
+
+export const FEATURE_MAP: Record<TileFeature, FeatureDef> = Object.fromEntries(
+  FEATURE_LIST.map((f) => [f.id, f]),
+) as Record<TileFeature, FeatureDef>;
 
 const STRUCTURE_MODIFIER_RULES: Record<StructureType, ModifierRule[]> = {
   none: [],
@@ -337,8 +372,9 @@ const traitsWithRules: Record<string, TraitRulesetEntry> = Object.fromEntries(
 );
 
 export const DEFAULT_RULESET: Ruleset = {
-  version: 1,
+  version: 2,
   terrains: TERRAIN_MAP,
+  features: FEATURE_MAP,
   resources: RESOURCE_MAP,
   structures: structuresWithRules,
   traits: traitsWithRules,
@@ -374,6 +410,18 @@ export function validateRuleset(ruleset: Ruleset = DEFAULT_RULESET): string[] {
 
   for (const t of TERRAIN_LIST) {
     if (!ruleset.terrains[t.id]) errors.push(`Missing terrain in ruleset: ${t.id}`);
+  }
+  for (const f of FEATURE_LIST) {
+    const entry = ruleset.features[f.id];
+    if (!entry) {
+      errors.push(`Missing feature in ruleset: ${f.id}`);
+      continue;
+    }
+    for (const rule of entry.rules) {
+      if (rule.target !== 'tile') {
+        errors.push(`Feature '${f.id}' has non-tile rule target '${rule.target}'.`);
+      }
+    }
   }
   for (const r of RESOURCE_LIST) {
     if (!ruleset.resources[r.id]) errors.push(`Missing resource in ruleset: ${r.id}`);

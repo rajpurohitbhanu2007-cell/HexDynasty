@@ -6,6 +6,7 @@ import {
   TERRAIN_LIST,
   TERRAIN_MAP,
 } from '../game/catalog';
+import { FEATURE_LIST } from '../game/ruleset';
 import { CLAIM_GOLD_COST, CLAIM_PRESTIGE_COST, getOpinion } from '../game/diplomacy';
 import { TIER_COLORS, TIER_LABELS } from '../game/dynastyData';
 import { computeTileYields } from '../game/mapStore';
@@ -147,19 +148,35 @@ export function TileInspector({
             </select>
           </div>
         </div>
-        <div className="field">
-          <div className="field-label">Structure / Building</div>
-          <select
-            className="select"
-            value={tile.structure}
-            onChange={(e) => onUpdateTile(tile.key, { structure: e.target.value as HexTile['structure'] })}
-          >
-            {STRUCTURE_LIST.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
+        <div className="grid-2">
+          <div className="field">
+            <div className="field-label">Structure / Building</div>
+            <select
+              className="select"
+              value={tile.structure}
+              onChange={(e) => onUpdateTile(tile.key, { structure: e.target.value as HexTile['structure'] })}
+            >
+              {STRUCTURE_LIST.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <div className="field-label">Feature Layer</div>
+            <select
+              className="select"
+              value={tile.feature ?? 'none'}
+              onChange={(e) => onUpdateTile(tile.key, { feature: e.target.value as HexTile['feature'] })}
+            >
+              {FEATURE_LIST.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 
