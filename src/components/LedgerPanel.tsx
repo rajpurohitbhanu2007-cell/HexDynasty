@@ -56,10 +56,10 @@ export function LedgerPanel({ map, onSelectDynasty }: LedgerPanelProps) {
     <div className="ledger-shell">
       <div className="dynasty-banner">
         <div>
-          <div style={{ fontFamily: 'var(--font-serif)', fontSize: 19, fontWeight: 700, color: 'var(--gold-bright)' }}>
+          <div className="panel-title panel-title--lg">
             Realm Ledger &amp; Victory Tracker
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+          <div className="panel-subtitle">
             Year {map.settings.currentYear} · Total Land: {totalLand} hexes · Schema v{map.schemaVersion} · Victory at 50% Land Share or Legendary Renown (1800)
           </div>
         </div>
@@ -72,10 +72,10 @@ export function LedgerPanel({ map, onSelectDynasty }: LedgerPanelProps) {
               size={28}
             />
             <div>
-              <div style={{ fontSize: 10, textTransform: 'uppercase', color: 'var(--text-dim)' }}>
+              <div className="text-xs text-upper text-dim">
                 {victoryReached ? 'Hegemony Achieved!' : 'Leading Dynasty'}
               </div>
-              <div style={{ fontWeight: 700, color: 'var(--gold-bright)' }}>
+              <div className="text-bold text-gold">
                 {leader.dynasty.name} ({leader.sharePct}% land · {leader.milestone.label})
               </div>
             </div>
@@ -85,7 +85,7 @@ export function LedgerPanel({ map, onSelectDynasty }: LedgerPanelProps) {
 
       <div className="ledger-grid">
         {/* Standings Table */}
-        <div className="diplo-card" style={{ gridColumn: '1 / -1' }}>
+        <div className="diplo-card panel-span-full">
           <div className="section-label">Dynasty Standings &amp; Land Share</div>
           <div className="ledger-table">
             {standings.map(({ dynasty: d, landCount, sharePct, livingMembers, allies, milestone }) => (
@@ -94,19 +94,19 @@ export function LedgerPanel({ map, onSelectDynasty }: LedgerPanelProps) {
                 className="ledger-row"
                 onClick={() => onSelectDynasty(d.id)}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 165 }}>
+                <div className="row" style={{ minWidth: 180 }}>
                   <HeraldicCrest dynastyId={d.id} color={d.color} borderColor={d.borderColor} size={26} />
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: 12.5 }}>Dynasty {d.name}</div>
-                    <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+                    <div className="text-bold" style={{ fontSize: 12.5 }}>Dynasty {d.name}</div>
+                    <div className="text-xs text-dim">
                       {d.governmentTag.toUpperCase()} · {livingMembers} living
                     </div>
                   </div>
                 </div>
-                <div style={{ flex: 1, minWidth: 150 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
+                <div className="flex-1" style={{ minWidth: 150 }}>
+                  <div className="row--between text-sm">
                     <span>{landCount} hexes ({sharePct}%)</span>
-                    <span style={{ color: milestone.color, fontWeight: 700 }}>
+                    <span className="text-bold" style={{ color: milestone.color }}>
                       {milestone.label} ({d.renown} Renown)
                     </span>
                   </div>
@@ -118,10 +118,10 @@ export function LedgerPanel({ map, onSelectDynasty }: LedgerPanelProps) {
                   </div>
                 </div>
                 <div className="ledger-stats">
-                  <span style={{ color: '#f5cb54' }}>G {d.treasury.gold}</span>
-                  <span style={{ color: '#e08989' }}>L {d.treasury.levies}</span>
-                  <span style={{ color: '#68d391' }}>A {allies}</span>
-                  <span style={{ color: d.threat >= 35 ? '#ff7d6b' : 'var(--text-dim)' }}>
+                  <span className="stat-gold">G {d.treasury.gold}</span>
+                  <span className="stat-levy">L {d.treasury.levies}</span>
+                  <span className="text-success">A {allies}</span>
+                  <span className={d.threat >= 35 ? 'text-danger' : 'text-dim'}>
                     Threat {d.threat}
                   </span>
                 </div>
@@ -134,17 +134,17 @@ export function LedgerPanel({ map, onSelectDynasty }: LedgerPanelProps) {
         <div className="diplo-card">
           <div className="section-label">Defensive Coalitions ({map.defensivePacts.length})</div>
           {map.defensivePacts.length === 0 ? (
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+            <div className="note-empty">
               No active coalitions. Aggressive expansion (Threat ≥ 35) unites neighbors.
             </div>
           ) : (
             <div className="brush-list">
               {map.defensivePacts.map((p) => (
-                <div key={p.id} className="house-card" style={{ borderColor: '#e0584e' }}>
-                  <div style={{ fontWeight: 700, color: '#ff968b', fontSize: 12 }}>
+                <div key={p.id} className="house-card card-danger">
+                  <div className="text-bold text-danger text-md">
                     Pact vs {map.dynasties[p.targetDynastyId]?.name ?? p.targetDynastyId}
                   </div>
-                  <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                  <div className="text-sm text-muted">
                     Members: {p.memberDynastyIds.map((id) => map.dynasties[id]?.name ?? id).join(', ')}
                   </div>
                 </div>
@@ -157,18 +157,18 @@ export function LedgerPanel({ map, onSelectDynasty }: LedgerPanelProps) {
         <div className="diplo-card">
           <div className="section-label">Blood Grudges ({map.grudges.length})</div>
           {map.grudges.length === 0 ? (
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+            <div className="note-empty">
               No blood grudges recorded. Exposed assassination plots leave lasting enmity.
             </div>
           ) : (
             <div className="brush-list">
               {map.grudges.slice(0, 8).map((g) => (
-                <div key={g.id} className="house-card" style={{ borderColor: 'rgba(180,142,242,0.45)' }}>
-                  <div style={{ fontWeight: 700, fontSize: 11.5, color: '#e5d4ff' }}>
+                <div key={g.id} className="house-card card-royal">
+                  <div className="text-bold text-royal text-sm">
                     {map.dynasties[g.victimDynastyId]?.name ?? 'House'} vs{' '}
                     {map.dynasties[g.offenderDynastyId]?.name ?? 'Rival'} ({g.opinionPenalty} Opinion)
                   </div>
-                  <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+                  <div className="text-xs text-dim">
                     {g.reason} ({g.createdYear})
                   </div>
                 </div>
@@ -181,17 +181,17 @@ export function LedgerPanel({ map, onSelectDynasty }: LedgerPanelProps) {
         <div className="diplo-card">
           <div className="section-label">Active Factions ({map.factions.length})</div>
           {map.factions.length === 0 ? (
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+            <div className="note-empty">
               All realms are internally stable.
             </div>
           ) : (
             <div className="brush-list">
               {map.factions.map((f) => (
                 <div key={f.id} className="house-card">
-                  <div style={{ fontWeight: 700, fontSize: 11.5, color: 'var(--gold-bright)' }}>
+                  <div className="text-bold text-gold text-sm">
                     {map.dynasties[f.dynastyId]?.name}: {f.type.replace('_', ' ')}
                   </div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                  <div className="text-xs text-muted">
                     Leader: {map.characters[f.leaderCharId]?.name ?? '—'} · Discontent {f.discontent}% · Strength {f.strengthPct}%
                   </div>
                 </div>
@@ -204,17 +204,17 @@ export function LedgerPanel({ map, onSelectDynasty }: LedgerPanelProps) {
         <div className="diplo-card">
           <div className="section-label">Extinct Houses ({extinctHouses.length})</div>
           {extinctHouses.length === 0 ? (
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+            <div className="note-empty">
               Every noble house still has living heirs.
             </div>
           ) : (
             <div className="brush-list">
               {extinctHouses.map((h) => (
                 <div key={h.id} className="house-card">
-                  <div style={{ fontWeight: 700, fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  <div className="text-bold text-muted text-sm">
                     {h.name} †
                   </div>
-                  <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>“{h.motto}”</div>
+                  <div className="text-xs text-dim text-italic">“{h.motto}”</div>
                 </div>
               ))}
             </div>

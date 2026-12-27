@@ -167,19 +167,19 @@ export function DiplomacyPanel({
           </div>
         </div>
 
-        <div className="dock-section" style={{ flex: 1 }}>
+        <div className="dock-section grow">
           <div className="section-label">
             <span>Alliances ({allies.length})</span>
           </div>
           {allies.length === 0 ? (
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)', lineHeight: 1.45 }}>
+            <div className="note-empty">
               No active alliances yet. Arrange a royal marriage to forge a military pact.
             </div>
           ) : (
             <div className="brush-list">
               {allies.map((a) => (
                 <div key={a.id} className="house-card" style={{ borderColor: a.borderColor }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                  <div className="row">
                     <HeraldicCrest
                       dynastyId={a.id}
                       color={a.color}
@@ -187,9 +187,9 @@ export function DiplomacyPanel({
                       size={20}
                       title={a.name}
                     />
-                    <strong style={{ fontSize: 12 }}>Allied: {a.name}</strong>
+                    <strong className="text-md">Allied: {a.name}</strong>
                   </div>
-                  <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 3 }}>
+                  <div className="text-xs text-dim mt-1">
                     Contributes ~{Math.round(a.treasury.levies * 0.55)} allied levies
                   </div>
                 </div>
@@ -203,10 +203,10 @@ export function DiplomacyPanel({
       <section className="diplo-center">
         <div className="dynasty-banner" style={{ borderColor: activeDyn.borderColor }}>
           <div>
-            <div style={{ fontFamily: 'var(--font-serif)', fontSize: 18, fontWeight: 700, color: 'var(--gold-bright)' }}>
+            <div className="panel-title">
               Diplomacy &amp; Border Wars — {activeDyn.name}
             </div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+            <div className="panel-subtitle">
               Gold {activeDyn.treasury.gold} · Prestige {activeDyn.prestige} · Levies {activeDyn.treasury.levies} · Allies {allies.length}
             </div>
           </div>
@@ -233,14 +233,13 @@ export function DiplomacyPanel({
                       size={24}
                       title={d.name}
                     />
-                    <div style={{ flex: 1 }}>
-                      <div className="brush-title" style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <div className="flex-1">
+                      <div className="brush-title row--between">
                         <span>Dynasty {d.name}</span>
                         <span
-                          style={{
-                            fontFamily: 'var(--font-mono)',
-                            color: op >= 20 ? 'var(--success)' : op < 0 ? 'var(--danger)' : 'var(--gold-bright)',
-                          }}
+                          className={`text-mono ${
+                            op >= 20 ? 'text-success' : op < 0 ? 'text-danger' : 'text-gold'
+                          }`}
                         >
                           {op >= 0 ? '+' : ''}
                           {op}
@@ -307,14 +306,11 @@ export function DiplomacyPanel({
                 </div>
 
                 {marriagePreview && (
-                  <div className="house-card" style={{ marginTop: 8 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                  <div className="house-card mt-2">
+                    <div className="row--between text-md">
                       <span>Acceptance Chance</span>
                       <strong
-                        style={{
-                          fontFamily: 'var(--font-mono)',
-                          color: marriagePreview.accepted ? 'var(--success)' : 'var(--danger)',
-                        }}
+                        className={`text-mono ${marriagePreview.accepted ? 'text-success' : 'text-danger'}`}
                       >
                         {marriagePreview.score}% {marriagePreview.accepted ? '(Will Accept)' : '(Too Low)'}
                       </strong>
@@ -328,16 +324,15 @@ export function DiplomacyPanel({
                         }}
                       />
                     </div>
-                    <div style={{ fontSize: 10.5, color: 'var(--text-dim)', marginTop: 6 }}>
+                    <div className="text-xs text-dim mt-1">
                       {marriagePreview.reasons.join(' · ')}
                     </div>
                   </div>
                 )}
 
-                <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+                <div className="row mt-2">
                   <button
-                    className="btn gold"
-                    style={{ flex: 1, justifyContent: 'center' }}
+                    className="btn gold btn--center"
                     disabled={!effectiveCharA || !effectiveCharB}
                     onClick={() => onArrangeMarriage(effectiveCharA, effectiveCharB)}
                   >
@@ -356,7 +351,7 @@ export function DiplomacyPanel({
           </div>
 
           {/* Intrigue & Schemes Panel */}
-          <div className="diplo-card" style={{ gridColumn: '1 / -1' }}>
+          <div className="diplo-card panel-span-full">
             <div className="section-label">
               <span>Intrigue &amp; Schemes (Progresses Each Year Tick)</span>
               <span>Active: {mySchemes.length}</span>
@@ -378,24 +373,16 @@ export function DiplomacyPanel({
                     ))}
                   </select>
                 </div>
-                <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                <div className="row mt-2">
                   <button
-                    className="btn"
-                    style={{ flex: 1, justifyContent: 'center', borderColor: '#68d391', color: '#b9f5ce' }}
+                    className="btn btn--sway btn--center"
                     disabled={!effectiveSchemeTargetId}
                     onClick={() => onStartScheme('sway', activeDyn.id, effectiveSchemeTargetId)}
                   >
                     Start Sway ({swayChance}%)
                   </button>
                   <button
-                    className="btn"
-                    style={{
-                      flex: 1,
-                      justifyContent: 'center',
-                      background: 'rgba(155, 77, 198, 0.2)',
-                      borderColor: '#b48ef2',
-                      color: '#e5d4ff',
-                    }}
+                    className="btn btn--intrigue btn--center"
                     disabled={!effectiveSchemeTargetId}
                     onClick={() => onStartScheme('assassinate', activeDyn.id, effectiveSchemeTargetId)}
                   >
@@ -405,7 +392,7 @@ export function DiplomacyPanel({
               </div>
               <div className="brush-list">
                 {mySchemes.length === 0 ? (
-                  <div style={{ fontSize: 11, color: 'var(--text-dim)', padding: '6px 0' }}>
+                  <div className="note-empty mt-1">
                     No active schemes. Sway boosts opinion; Assassinate pits Intrigue vs target Intrigue.
                   </div>
                 ) : (
@@ -413,8 +400,10 @@ export function DiplomacyPanel({
                     const target = map.characters[sch.targetCharId];
                     return (
                       <div key={sch.id} className="house-card">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <strong style={{ fontSize: 11.5, color: sch.type === 'sway' ? '#68d391' : '#c8a2f2' }}>
+                        <div className="row--between">
+                          <strong
+                            className={`text-sm ${sch.type === 'sway' ? 'text-success' : 'text-royal'}`}
+                          >
                             {sch.type === 'sway' ? 'Sway' : 'Assassinate'}: {target?.name ?? '—'}
                           </strong>
                           <button className="btn btn-sm" onClick={() => onCancelScheme(sch.id)}>
@@ -430,7 +419,7 @@ export function DiplomacyPanel({
                             }}
                           />
                         </div>
-                        <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 4 }}>
+                        <div className="text-xs text-dim mt-1">
                           Progress {sch.progress}% · Odds {sch.successChance}% · Started {sch.startedYear}
                         </div>
                       </div>
@@ -442,7 +431,7 @@ export function DiplomacyPanel({
           </div>
 
           {/* Fabricate Claim */}
-          <div className="diplo-card" style={{ gridColumn: '1 / -1' }}>
+          <div className="diplo-card panel-span-full">
             <div className="section-label">
               <span>Fabricate Claim on {map.dynasties[safeTargetId]?.name ?? 'Rival'} Hexes</span>
               <span>
@@ -455,17 +444,16 @@ export function DiplomacyPanel({
                   (c) => c.hexKey === t.key && c.claimantDynastyId === activeDyn.id,
                 );
                 return (
-                  <div key={t.key} className="house-card" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <div style={{ fontWeight: 700, fontSize: 11.5 }}>
+                  <div key={t.key} className="house-card stack-xs">
+                    <div className="text-bold text-sm">
                       {t.name || TERRAIN_MAP[t.terrain].label} ({t.q},{t.r})
                     </div>
-                    <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+                    <div className="text-xs text-dim">
                       {TERRAIN_MAP[t.terrain].label} · {t.structure !== 'none' ? t.structure : 'open land'}
                     </div>
-                    <div style={{ display: 'flex', gap: 4, marginTop: 2 }}>
+                    <div className="row row--tight mt-1">
                       <button
-                        className="btn btn-sm gold"
-                        style={{ flex: 1, justifyContent: 'center' }}
+                        className="btn btn-sm gold btn--center"
                         disabled={alreadyClaimed}
                         onClick={() => onFabricateClaim(activeDyn.id, t.key)}
                       >
@@ -479,7 +467,7 @@ export function DiplomacyPanel({
                 );
               })}
               {targetHexes.length === 0 && (
-                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+                <div className="note-empty">
                   Selected dynasty currently holds no painted hexes.
                 </div>
               )}
@@ -493,7 +481,7 @@ export function DiplomacyPanel({
         <div className="dock-header">
           <span>Active Claims ({myClaims.length})</span>
         </div>
-        <div className="dock-section" style={{ flex: 1 }}>
+        <div className="dock-section grow">
           {myClaims.length === 0 ? (
             <div className="empty-state">
               Fabricate a claim on a rival's hex (from here or the Map Tile Inspector) to declare a border war.
@@ -504,42 +492,35 @@ export function DiplomacyPanel({
                 const targetDyn = map.dynasties[clm.targetDynastyId];
                 const war = previewWarPower(map, activeDyn.id, clm.targetDynastyId);
                 return (
-                  <div key={clm.id} className="house-card" style={{ borderColor: 'rgba(224,101,88,0.45)' }}>
-                    <div style={{ fontWeight: 700, fontSize: 12, color: 'var(--gold-bright)' }}>
+                  <div key={clm.id} className="house-card card-danger">
+                    <div className="text-bold text-md text-gold">
                       Claim on Hex ({clm.hexKey})
                     </div>
-                    <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                    <div className="text-xs text-muted mt-1">
                       Target: Dynasty {targetDyn?.name ?? '—'}
                     </div>
                     <div className="war-vs">
                       <div>
-                        <div style={{ color: 'var(--success)', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
+                        <div className="text-success text-bold text-mono">
                           {war.attackerTotalPower}
                         </div>
-                        <div style={{ fontSize: 9.5, color: 'var(--text-dim)' }}>
+                        <div className="text-xs text-dim">
                           You {war.attackerAllies.length > 0 ? `+ ${war.attackerAllies.length} ally` : ''}
                         </div>
                       </div>
-                      <span style={{ color: 'var(--text-dim)', fontSize: 10 }}>VS</span>
-                      <div style={{ textAlign: 'right' }}>
-                        <div style={{ color: 'var(--danger)', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
+                      <span className="text-dim text-xs">VS</span>
+                      <div className="text-right">
+                        <div className="text-danger text-bold text-mono">
                           {war.defenderTotalPower}
                         </div>
-                        <div style={{ fontSize: 9.5, color: 'var(--text-dim)' }}>
+                        <div className="text-xs text-dim">
                           Defender {war.defenderAllies.length > 0 ? `+ ${war.defenderAllies.length} ally` : ''}
                         </div>
                       </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 5, marginTop: 6 }}>
+                    <div className="row row--tight mt-2">
                       <button
-                        className="btn btn-sm"
-                        style={{
-                          flex: 1,
-                          justifyContent: 'center',
-                          background: 'rgba(196, 69, 54, 0.28)',
-                          borderColor: '#e06558',
-                          color: '#ffd6d1',
-                        }}
+                        className="btn btn-sm btn--war btn--center"
                         onClick={() => onDeclareWar(clm.id)}
                       >
                         Declare War

@@ -177,7 +177,7 @@ export function DynastyPanel({
                   size={24}
                   title={d.name}
                 />
-                <div style={{ minWidth: 0 }}>
+                <div className="min-w-0">
                   <div className="brush-title">Dynasty {d.name}</div>
                   <div className="brush-meta">
                     {d.governmentTag.toUpperCase()} · Prestige {d.prestige}
@@ -195,14 +195,14 @@ export function DynastyPanel({
           <div className="brush-list">
             {dynastyHouses.map((h) => (
               <div key={h.id} className="house-card">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <div className="row">
                   <span className="swatch" style={{ background: h.color, borderColor: h.borderColor }} />
-                  <div style={{ fontWeight: 700, fontSize: 12 }}>{h.name}</div>
+                  <div className="text-bold text-md">{h.name}</div>
                 </div>
-                <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 3 }}>
+                <div className="text-xs text-dim mt-1">
                   {h.isCadetBranch ? 'Cadet Branch' : 'Main Line'} · Prestige {h.prestige}
                 </div>
-                <div style={{ fontSize: 10.5, fontStyle: 'italic', color: 'var(--text-muted)', marginTop: 2 }}>
+                <div className="text-xs text-italic text-muted mt-1">
                   “{h.motto}”
                 </div>
               </div>
@@ -231,7 +231,7 @@ export function DynastyPanel({
                     borderRadius: '50%',
                   }}
                 />
-                <div style={{ minWidth: 0 }}>
+                <div className="min-w-0">
                   <div className="brush-title">{c.name}</div>
                   <div className="brush-meta">
                     {c.alive ? `Age ${c.age}` : `Died ${c.deathYear}`} · {c.heldHexKeys.length} hexes
@@ -242,7 +242,7 @@ export function DynastyPanel({
           </div>
         </div>
 
-        <div className="dock-section" style={{ flex: 1 }}>
+        <div className="dock-section grow">
           <div className="section-label">
             <span>Titles ({dynastyTitles.length})</span>
           </div>
@@ -259,10 +259,10 @@ export function DynastyPanel({
                   }}
                 >
                   <span className="tier-dot" style={{ background: TIER_COLORS[t.tier] }} />
-                  <div style={{ minWidth: 0 }}>
+                  <div className="min-w-0">
                     <div className="brush-title">
                       {t.name}{' '}
-                      <span style={{ fontSize: 9.5, color: TIER_COLORS[t.tier] }}>
+                      <span className="text-xs" style={{ color: TIER_COLORS[t.tier] }}>
                         ({TIER_LABELS[t.tier]})
                       </span>
                     </div>
@@ -280,7 +280,7 @@ export function DynastyPanel({
       {/* Center: Dynasty Banner & Interactive Family Tree */}
       <section className="tree-stage">
         <div className="dynasty-banner" style={{ borderColor: dynasty.borderColor }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className="row">
             <HeraldicCrest
               dynastyId={dynasty.id}
               color={dynasty.color}
@@ -289,26 +289,26 @@ export function DynastyPanel({
               title={`Dynasty ${dynasty.name}`}
             />
             <div>
-              <div style={{ fontFamily: 'var(--font-serif)', fontSize: 18, fontWeight: 700, color: 'var(--gold-bright)' }}>
+              <div className="panel-title">
                 Dynasty {dynasty.name}
               </div>
-              <div style={{ fontStyle: 'italic', color: 'var(--text-muted)', fontSize: 12 }}>
+              <div className="panel-subtitle text-italic">
                 “{dynasty.motto}” · Founded {dynasty.foundedYear} by {dynasty.founderName}
               </div>
             </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div className="row row--wrap">
             <div className="banner-stat">
               <span>Gold</span>
-              <strong style={{ color: '#f5cb54' }}>{dynasty.treasury.gold}</strong>
+              <strong className="stat-gold">{dynasty.treasury.gold}</strong>
             </div>
             <div className="banner-stat">
               <span>Food</span>
-              <strong style={{ color: '#7dd86d' }}>{dynasty.treasury.food}</strong>
+              <strong className="stat-food">{dynasty.treasury.food}</strong>
             </div>
             <div className="banner-stat">
               <span>Levies</span>
-              <strong style={{ color: '#e08989' }}>{dynasty.treasury.levies}</strong>
+              <strong className="stat-levy">{dynasty.treasury.levies}</strong>
             </div>
             <div className="banner-stat">
               <span>Prestige</span>
@@ -323,8 +323,7 @@ export function DynastyPanel({
               <strong>{map.settings.currentYear}</strong>
             </div>
             <select
-              className="select"
-              style={{ width: 128 }}
+              className="select select--compact"
               value={dynasty.successionLaw}
               onChange={(e) => onChangeSuccessionLaw(dynasty.id, e.target.value as SuccessionLaw)}
               title="Succession Law applied when a ruler dies"
@@ -343,12 +342,11 @@ export function DynastyPanel({
         </div>
 
         <div className="legacy-row">
-          <span className="section-label" style={{ margin: 0 }}>Government &amp; Legacies:</span>
+          <span className="section-label">Government &amp; Legacies:</span>
           <span
-            className="trait-chip"
+            className="pill"
             style={{
               borderColor: DEFAULT_RULESET.governments[dynasty.governmentTag].color,
-              color: '#f2e8c9',
             }}
             title={DEFAULT_RULESET.governments[dynasty.governmentTag].summary}
           >
@@ -357,8 +355,7 @@ export function DynastyPanel({
           {dynastyModStatus.active.map((m, idx) => (
             <span
               key={`act_${idx}_${m.label}`}
-              className="legacy-chip"
-              style={{ borderColor: '#68d391', color: '#c4f5d6' }}
+              className="pill pill--success"
               title={m.requirement ? `Active (${m.requirement})` : 'Always active'}
             >
               ✓ {m.label} ({m.effectText})
@@ -367,8 +364,7 @@ export function DynastyPanel({
           {dynastyModStatus.unmet.map((m, idx) => (
             <span
               key={`unm_${idx}_${m.label}`}
-              className="trait-chip"
-              style={{ borderColor: 'rgba(152,164,179,0.45)', color: 'var(--text-dim)' }}
+              className="pill pill--muted"
               title={m.requirement ?? 'Requirement not met'}
             >
               ○ {m.label} ({m.requirement ?? 'Unmet'})
@@ -376,23 +372,18 @@ export function DynastyPanel({
           ))}
           {dynasty.threat > 0 && (
             <span
-              className="trait-chip"
-              style={{ marginLeft: 'auto', borderColor: dynasty.threat >= 35 ? '#ff7d6b' : '#d9b153', color: dynasty.threat >= 35 ? '#ff968b' : '#f2cf72' }}
+              className={`pill ${dynasty.threat >= 35 ? 'pill--danger' : 'pill--gold'}`}
             >
               Expansion Threat: {dynasty.threat}/100
             </span>
           )}
           {dynastyFactions.length > 0 && (
-            <span className="trait-chip" style={{ borderColor: '#e08989', color: '#ffd6d1' }}>
+            <span className="pill pill--danger">
               Faction Discontent: {dynastyFactions[0].discontent}% ({dynastyFactions[0].type.replace('_', ' ')})
             </span>
           )}
           {dynastyArcs.map((arc) => (
-            <span
-              key={arc.id}
-              className="trait-chip"
-              style={{ borderColor: '#73c6f0', color: '#d0efff' }}
-            >
+            <span key={arc.id} className="pill pill--info">
               Arc: {arc.templateId.replace(/_/g, ' ')} (Beat {arc.step + 1})
             </span>
           ))}
@@ -430,7 +421,7 @@ export function DynastyPanel({
         ) : (
           <>
             <div className="dock-section">
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+              <div className="row">
                 <HeraldicCrest
                   dynastyId={charHouse?.dynastyId ?? dynasty.id}
                   color={charHouse?.color ?? dynasty.color}
@@ -438,26 +429,26 @@ export function DynastyPanel({
                   size={44}
                   title={charHouse?.name ?? dynasty.name}
                 />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontFamily: 'var(--font-serif)', fontSize: 15, fontWeight: 700, color: 'var(--gold-bright)' }}>
+                <div className="min-w-0">
+                  <div className="text-serif text-gold text-bold" style={{ fontSize: 15 }}>
                     {selectedChar.name}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                  <div className="text-sm text-muted">
                     {selectedChar.alive ? `Age ${selectedChar.age}` : `Died ${selectedChar.deathYear} (Age ${selectedChar.age})`} ·{' '}
-                    <span style={{ textTransform: 'capitalize' }}>{selectedChar.gender}</span>
+                    <span className="text-cap">{selectedChar.gender}</span>
                   </div>
-                  <div style={{ fontSize: 11, color: selectedChar.alive ? 'var(--success)' : 'var(--danger)' }}>
+                  <div className={`text-sm ${selectedChar.alive ? 'text-success' : 'text-danger'}`}>
                     {selectedChar.alive ? 'Alive' : 'Deceased'} · {charHouse?.name ?? dynasty.name}
                   </div>
                 </div>
               </div>
 
               {charAllies.length > 0 && (
-                <div className="chip-wrap" style={{ marginTop: 9 }}>
+                <div className="chip-wrap mt-2">
                   {charAllies.map((ally) => (
                     <span
                       key={ally.id}
-                      className="alliance-badge"
+                      className="pill"
                       style={{ borderColor: ally.borderColor, color: ally.borderColor }}
                       title={`Military alliance with Dynasty ${ally.name}`}
                     >
@@ -498,8 +489,7 @@ export function DynastyPanel({
                   charHouse &&
                   !(charHouse.headId === selectedChar.id && !charHouse.isCadetBranch) && (
                     <button
-                      className="btn btn-sm"
-                      style={{ borderColor: '#d99ec2', color: '#f3d1e6' }}
+                      className="btn btn-sm btn--cadet"
                       onClick={() =>
                         onFoundCadetBranch(
                           selectedChar.id,
@@ -523,7 +513,7 @@ export function DynastyPanel({
                     value={newPersonName}
                     onChange={(e) => setNewPersonName(e.target.value)}
                   />
-                  <div className="grid-2" style={{ marginTop: 6 }}>
+                  <div className="grid-2 mt-2">
                     <select
                       className="select"
                       value={newPersonGender}
@@ -534,8 +524,7 @@ export function DynastyPanel({
                       <option value="other">Other</option>
                     </select>
                     <button
-                      className="btn gold"
-                      style={{ justifyContent: 'center' }}
+                      className="btn gold btn--center"
                       onClick={showAddChild ? handleSubmitChild : handleSubmitSpouse}
                     >
                       Add
@@ -560,9 +549,15 @@ export function DynastyPanel({
                     <div className="stat-badge" style={{ borderColor: s.color, color: s.color }}>
                       {s.val}
                     </div>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 600, fontSize: 12 }}>{s.label}</div>
-                      <div style={{ fontSize: 10.5, color: 'var(--text-dim)' }}>{s.fx}</div>
+                    <div className="flex-1">
+                      <div className="text-bold text-md">{s.label}</div>
+                      <div className="text-xs text-dim">{s.fx}</div>
+                      <div className="stat-bar">
+                        <div
+                          className="stat-bar-fill"
+                          style={{ width: `${Math.min(100, Math.max(8, s.val * 4))}%`, background: s.color }}
+                        />
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -593,11 +588,11 @@ export function DynastyPanel({
                   );
                 })}
                 {selectedChar.traitIds.length === 0 && (
-                  <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>No traits assigned.</span>
+                  <span className="note-empty">No traits assigned.</span>
                 )}
               </div>
               {showTraitPicker && (
-                <div className="chip-wrap" style={{ marginTop: 8 }}>
+                <div className="chip-wrap mt-2">
                   {TRAIT_LIST.map((tr) => {
                     const active = selectedChar.traitIds.includes(tr.id);
                     return (
@@ -628,7 +623,7 @@ export function DynastyPanel({
                 <div key={rel.label} className="field">
                   <div className="field-label">{rel.label}</div>
                   {rel.ids.length === 0 ? (
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>—</div>
+                    <div className="note-empty">—</div>
                   ) : (
                     <div className="chip-wrap">
                       {rel.ids.map((rid) => {
@@ -659,32 +654,30 @@ export function DynastyPanel({
                 <span>Political Memory ({charMemories.length})</span>
               </div>
               {charMemories.length === 0 ? (
-                <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                <div className="note-empty">
                   No notable favors, snubs, or betrayals recorded yet.
                 </div>
               ) : (
                 <div className="brush-list">
                   {charMemories.map((mem) => (
                     <div key={mem.id} className="house-card">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5 }}>
+                      <div className="row--between text-xs">
                         <strong
-                          style={{
-                            textTransform: 'uppercase',
-                            color:
-                              mem.kind === 'betrayal' || mem.kind === 'war_loss'
-                                ? '#ff968b'
-                                : mem.kind === 'marriage' || mem.kind === 'favor'
-                                  ? '#68d391'
-                                  : '#f2cf72',
-                          }}
+                          className={`text-upper ${
+                            mem.kind === 'betrayal' || mem.kind === 'war_loss'
+                              ? 'text-danger'
+                              : mem.kind === 'marriage' || mem.kind === 'favor'
+                                ? 'text-success'
+                                : 'text-gold'
+                          }`}
                         >
                           {mem.kind.replace('_', ' ')}
                         </strong>
-                        <span style={{ color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>
+                        <span className="text-dim text-mono">
                           {mem.year}
                         </span>
                       </div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                      <div className="text-sm text-muted mt-1">
                         {mem.reason}
                       </div>
                     </div>
@@ -700,7 +693,7 @@ export function DynastyPanel({
                 <span className="field-value">{selectedChar.heldHexKeys.length} hex</span>
               </div>
               {primaryTitle && (
-                <div style={{ marginBottom: 8, fontSize: 11.5 }}>
+                <div className="mb-2 text-sm">
                   Primary:{' '}
                   <strong style={{ color: TIER_COLORS[primaryTitle.tier] }}>
                     {primaryTitle.name} ({TIER_LABELS[primaryTitle.tier]})
@@ -708,13 +701,13 @@ export function DynastyPanel({
                 </div>
               )}
               {heldTitles.length > 0 && (
-                <div className="brush-list" style={{ marginBottom: 8 }}>
+                <div className="brush-list mb-2">
                   {heldTitles.map((t) => (
                     <div key={t.id} className="house-card">
-                      <div style={{ fontWeight: 600, fontSize: 11.5, color: TIER_COLORS[t.tier] }}>
+                      <div className="text-bold text-sm" style={{ color: TIER_COLORS[t.tier] }}>
                         {t.name} · {TIER_LABELS[t.tier]}
                       </div>
-                      <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+                      <div className="text-xs text-dim">
                         Heir: {t.heirId ? map.characters[t.heirId]?.name ?? '—' : '—'} · {t.hexKeys.length} hexes
                       </div>
                     </div>
@@ -725,15 +718,14 @@ export function DynastyPanel({
                 {selectedChar.heldHexKeys.slice(0, 18).map((hk) => (
                   <button
                     key={hk}
-                    className="btn btn-sm"
-                    style={{ fontFamily: 'var(--font-mono)' }}
+                    className="btn btn-sm text-mono"
                     onClick={() => onFocusHex(hk)}
                   >
                     ({hk})
                   </button>
                 ))}
                 {selectedChar.heldHexKeys.length > 18 && (
-                  <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                  <span className="text-sm text-dim">
                     +{selectedChar.heldHexKeys.length - 18} more
                   </span>
                 )}

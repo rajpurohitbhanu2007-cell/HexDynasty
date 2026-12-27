@@ -294,7 +294,7 @@ export function TileInspector({
           </select>
         </div>
         {owner && (
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>
+          <div className="text-sm text-muted mb-1">
             Realm: <strong style={{ color: owner.borderColor }}>{owner.name}</strong> ({owner.governmentTag})
           </div>
         )}
@@ -312,42 +312,38 @@ export function TileInspector({
           const op = owner.dynastyId !== activeDynastyId ? getOpinion(map, activeDynastyId, owner.dynastyId) : null;
           if (!d && hexClaims.length === 0 && grudges.length === 0) return null;
           return (
-            <div className="chip-wrap" style={{ marginBottom: 8 }}>
+            <div className="chip-wrap mb-2">
               {op !== null && (
-                <span
-                  className="trait-chip"
-                  style={{ borderColor: op >= 20 ? '#68d391' : op < 0 ? '#ff7d6b' : '#d9b153', color: op >= 20 ? '#68d391' : op < 0 ? '#ff7d6b' : '#d9b153' }}
-                >
+                <span className={`pill ${op >= 20 ? 'pill--success' : op < 0 ? 'pill--danger' : 'pill--gold'}`}>
                   Opinion {op >= 0 ? '+' : ''}{op}
                 </span>
               )}
               {d && d.threat >= 20 && (
-                <span className="trait-chip" style={{ borderColor: '#ff7d6b', color: '#ff968b' }}>
+                <span className="pill pill--danger">
                   Threat {d.threat}
                 </span>
               )}
               {inPact && (
-                <span className="trait-chip" style={{ borderColor: '#ff7d6b', color: '#ffd6d1' }}>
+                <span className="pill pill--danger">
                   In Coalition vs You
                 </span>
               )}
               {(map.activeArcs ?? [])
                 .filter((a) => a.dynastyId === owner.dynastyId)
                 .map((arc) => (
-                  <span key={arc.id} className="trait-chip" style={{ borderColor: '#73c6f0', color: '#d0efff' }}>
+                  <span key={arc.id} className="pill pill--info">
                     Arc: {arc.templateId.replace(/_/g, ' ')}
                   </span>
                 ))}
               {hexClaims.map((clm) => (
-                <span key={clm.id} className="trait-chip" style={{ borderColor: '#e0584e', color: '#ffb4ad' }}>
+                <span key={clm.id} className="pill pill--danger">
                   Claim: {map.dynasties[clm.claimantDynastyId]?.name ?? 'Rival'}
                 </span>
               ))}
               {grudges.map((g) => (
                 <span
                   key={g.id}
-                  className="trait-chip"
-                  style={{ borderColor: '#b48ef2', color: '#e5d4ff' }}
+                  className="pill pill--royal"
                   title={g.reason}
                 >
                   Grudge ({g.opinionPenalty})
@@ -388,15 +384,7 @@ export function TileInspector({
                 if (existingClaim) {
                   return (
                     <button
-                      className="btn btn-sm"
-                      style={{
-                        marginTop: 5,
-                        width: '100%',
-                        justifyContent: 'center',
-                        background: 'rgba(196,69,54,0.28)',
-                        borderColor: '#e06558',
-                        color: '#ffd6d1',
-                      }}
+                      className="btn btn-sm btn--war w-full mt-1"
                       onClick={() => onDeclareWar(existingClaim.id)}
                     >
                       Declare Border War
