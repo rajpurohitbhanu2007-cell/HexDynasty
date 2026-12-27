@@ -22,6 +22,7 @@ interface TileInspectorProps {
   onOpenCharacter: (charId: string) => void;
   onFabricateClaim: (claimantDynastyId: string, hexKey: string) => void;
   onDeclareWar: (claimId: string) => void;
+  onCollapse?: () => void;
 }
 
 const EDGE_LABELS = ['E', 'SE', 'SW', 'W', 'NW', 'NE'];
@@ -35,6 +36,7 @@ export function TileInspector({
   onOpenCharacter,
   onFabricateClaim,
   onDeclareWar,
+  onCollapse,
 }: TileInspectorProps) {
   const tile = selectedKey ? map.tiles[selectedKey] : null;
 
@@ -43,6 +45,11 @@ export function TileInspector({
       <aside className="dock dock-right">
         <div className="dock-header">
           <span>Tile Inspector</span>
+          {onCollapse && (
+            <button className="btn btn-sm" onClick={onCollapse} title="Collapse Inspector dock">
+              ›
+            </button>
+          )}
         </div>
         <div className="empty-state">
           Click any hex on the map to inspect its properties, computed adjacency yields, rivers, and future dynastic title metadata.
@@ -59,9 +66,16 @@ export function TileInspector({
     <aside className="dock dock-right">
       <div className="dock-header">
         <span>{tile.name || `${terrainDef.label} Hex`}</span>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-muted)' }}>
-          ({tile.q}, {tile.r})
-        </span>
+        <div className="row row--tight">
+          <span className="text-mono text-sm text-muted">
+            ({tile.q}, {tile.r})
+          </span>
+          {onCollapse && (
+            <button className="btn btn-sm" onClick={onCollapse} title="Collapse Inspector dock">
+              ›
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Yields */}

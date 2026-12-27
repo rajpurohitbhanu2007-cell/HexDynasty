@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   HEX_SIZE,
   axialToPixel,
@@ -59,6 +59,9 @@ export function HexCanvas({
 }: HexCanvasProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [helpPinned, setHelpPinned] = useState(false);
+  const [helpHovered, setHelpHovered] = useState(false);
+  const showHelp = helpPinned || helpHovered;
 
   const dragState = useRef<{
     mode: 'none' | 'pan' | 'paint' | 'erase';
@@ -311,8 +314,32 @@ export function HexCanvas({
         onWheel={handleWheel}
         onContextMenu={(e) => e.preventDefault()}
       />
-      <div className="canvas-hint">
-        Drag (or Right/Space+Drag) to pan · Scroll to zoom · V Select · B Paint · E Erase · R River · I Pick · Ctrl+Z Undo
+      <div
+        className="canvas-help-wrap"
+        onMouseEnter={() => setHelpHovered(true)}
+        onMouseLeave={() => setHelpHovered(false)}
+      >
+        <button
+          className={`canvas-help-btn ${helpPinned ? 'active' : ''}`}
+          aria-label="Toggle keyboard shortcuts"
+          title="Map controls & keyboard shortcuts"
+          onClick={() => setHelpPinned((v) => !v)}
+        >
+          ?
+        </button>
+        {showHelp && (
+          <div className="canvas-help-popover">
+            <kbd>Drag</kbd><span>Pan (or Right/Space + Drag)</span>
+            <kbd>Scroll</kbd><span>Zoom in / out</span>
+            <kbd>V</kbd><span>Select tool</span>
+            <kbd>B</kbd><span>Paint brush</span>
+            <kbd>R</kbd><span>River edge brush</span>
+            <kbd>I</kbd><span>Eyedropper pick</span>
+            <kbd>E</kbd><span>Erase layer</span>
+            <kbd>F</kbd><span>Recenter camera</span>
+            <kbd>Ctrl+Z</kbd><span>Undo / Ctrl+Y Redo</span>
+          </div>
+        )}
       </div>
       {mapMode !== 'terrain' && (
         <div className="map-legend">

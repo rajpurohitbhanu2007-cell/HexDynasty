@@ -108,6 +108,8 @@ export default function App() {
   const [camera, setCamera] = useState<CameraState>(() => computeMapCenter(map));
   const [viewMode, setViewMode] = useState<WorkspaceView>('map');
   const [mapMode, setMapMode] = useState<MapMode>('terrain');
+  const [leftDockOpen, setLeftDockOpen] = useState(true);
+  const [rightDockOpen, setRightDockOpen] = useState(true);
   const [selectedDynastyId, setSelectedDynastyId] = useState<string>(
     () => Object.keys(map.dynasties)[0] ?? '',
   );
@@ -953,6 +955,10 @@ export default function App() {
         onToolChange={setActiveTool}
         overlays={overlays}
         onToggleOverlay={(k) => setOverlays((o) => ({ ...o, [k]: !o[k] }))}
+        leftDockOpen={leftDockOpen}
+        rightDockOpen={rightDockOpen}
+        onToggleLeftDock={() => setLeftDockOpen((v) => !v)}
+        onToggleRightDock={() => setRightDockOpen((v) => !v)}
         canUndo={history.past.length > 0}
         canRedo={history.future.length > 0}
         onUndo={handleUndo}
@@ -968,27 +974,40 @@ export default function App() {
       />
 
       {viewMode === 'map' ? (
-        <main className="workspace">
-          <ToolPalette
-            paintLayer={paintLayer}
-            onPaintLayerChange={setPaintLayer}
-            selectedTerrain={selectedTerrain}
-            onTerrainChange={setSelectedTerrain}
-            selectedResource={selectedResource}
-            onResourceChange={setSelectedResource}
-            selectedStructure={selectedStructure}
-            onStructureChange={setSelectedStructure}
-            selectedOwnerId={selectedOwnerId}
-            onOwnerChange={setSelectedOwnerId}
-            owners={map.owners}
-            brushRadius={brushRadius}
-            onBrushRadiusChange={setBrushRadius}
-            onEnsurePaintTool={() => {
-              if (activeTool === 'select' || activeTool === 'eyedropper' || activeTool === 'river') {
-                setActiveTool('paint');
-              }
-            }}
-          />
+        <main
+          className={`workspace${
+            !leftDockOpen && !rightDockOpen
+              ? ' workspace--no-both'
+              : !leftDockOpen
+                ? ' workspace--no-left'
+                : !rightDockOpen
+                  ? ' workspace--no-right'
+                  : ''
+          }`}
+        >
+          {leftDockOpen && (
+            <ToolPalette
+              paintLayer={paintLayer}
+              onPaintLayerChange={setPaintLayer}
+              selectedTerrain={selectedTerrain}
+              onTerrainChange={setSelectedTerrain}
+              selectedResource={selectedResource}
+              onResourceChange={setSelectedResource}
+              selectedStructure={selectedStructure}
+              onStructureChange={setSelectedStructure}
+              selectedOwnerId={selectedOwnerId}
+              onOwnerChange={setSelectedOwnerId}
+              owners={map.owners}
+              brushRadius={brushRadius}
+              onBrushRadiusChange={setBrushRadius}
+              onCollapse={() => setLeftDockOpen(false)}
+              onEnsurePaintTool={() => {
+                if (activeTool === 'select' || activeTool === 'eyedropper' || activeTool === 'river') {
+                  setActiveTool('paint');
+                }
+              }}
+            />
+          )}
 
           <div style={{ position: 'relative', minWidth: 0, minHeight: 0 }}>
             <HexCanvas
@@ -1017,19 +1036,22 @@ export default function App() {
             {toast && <div className="toast">{toast}</div>}
           </div>
 
-          <TileInspector
-            map={map}
-            selectedKey={selectedKey}
-            activeDynastyId={activeDynasty?.id ?? ''}
-            onUpdateTile={handleUpdateTile}
-            onToggleRiverEdge={(key, edge) => {
-              pushSnapshot();
-              handleToggleRiverEdge(key, edge);
-            }}
-            onOpenCharacter={handleOpenCharacter}
-            onFabricateClaim={handleFabricateClaim}
-            onDeclareWar={handleDeclareWar}
-          />
+          {rightDockOpen && (
+            <TileInspector
+              map={map}
+              selectedKey={selectedKey}
+              activeDynastyId={activeDynasty?.id ?? ''}
+              onUpdateTile={handleUpdateTile}
+              onToggleRiverEdge={(key, edge) => {
+                pushSnapshot();
+                handleToggleRiverEdge(key, edge);
+              }}
+              onOpenCharacter={handleOpenCharacter}
+              onFabricateClaim={handleFabricateClaim}
+              onDeclareWar={handleDeclareWar}
+              onCollapse={() => setRightDockOpen(false)}
+            />
+          )}
         </main>
       ) : viewMode === 'dynasty' ? (
         <main style={{ position: 'relative', display: 'grid', minHeight: 0, overflow: 'hidden' }}>

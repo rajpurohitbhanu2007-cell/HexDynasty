@@ -73,12 +73,17 @@ export function ChronicleDrawer({
             </span>
           )}
         </div>
-        <div
-          style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {open &&
-            FILTER_TABS.map((t) => (
+        <div className="row row--tight" onClick={(e) => e.stopPropagation()}>
+          <button className="btn btn-sm" onClick={onToggleOpen}>
+            {open ? 'Collapse' : 'Expand'}
+          </button>
+        </div>
+      </div>
+
+      {open && (
+        <>
+          <div className="chronicle-filters" aria-label="Chronicle filters">
+            {FILTER_TABS.map((t) => (
               <button
                 key={t.id}
                 className={`overlay-chip ${filter === t.id ? 'active' : ''}`}
@@ -87,14 +92,8 @@ export function ChronicleDrawer({
                 {t.label}
               </button>
             ))}
-          <button className="btn btn-sm" onClick={onToggleOpen}>
-            {open ? 'Collapse' : 'Expand'}
-          </button>
-        </div>
-      </div>
-
-      {open && (
-        <div className="chronicle-body">
+          </div>
+          <div className="chronicle-body">
           {filter === 'last_turn' ? (
             lastTurnChanges.length === 0 ? (
               <div className="empty-state" style={{ padding: 14 }}>
@@ -179,7 +178,8 @@ export function ChronicleDrawer({
               ),
             )
           )}
-        </div>
+          </div>
+        </>
       )}
     </section>
   );

@@ -2,11 +2,13 @@
 
 A grand strategy prototype combining a **Civilization-style hexagonal grid** (tile properties, buildings, adjacency bonuses) with **Crusader Kings 3-style dynastic gameplay** (characters, houses, bloodlines, traits, governments, succession, and politics).
 
-## Current Milestone: v0.9 — Political Memory, Story Arcs, Yield/Threat Map Modes & Soak Gate
+## Current Milestone: v0.10 — Procedural Ruler Portraits & Full UI Polish
 
 Built with **Vite + React + TypeScript + HTML5 Canvas** with a headless simulation core in `src/game/`.
 
 ### Features
+- **Procedural SVG Ruler Portraits (`src/components/RulerPortrait.tsx`)**: Deterministic FNV-1a portraits driven purely by existing Character/Dynasty/House/Title fields (`gender`, `age` aging, deceased sepia memorial + closed eyes, `governmentTag` × `Title.tier` headgear and mantles, dominant attribute visual cues, and `brave`/`greedy`/`genius`/`zealous` trait accents), with collision-free React `useId()` SVG IDs. Mounted across Character Sheet, member list, `FamilyTreeView` SVG nodes, Diplomacy, Ledger, Tile Inspector, and Event Modal.
+- **Design System & HUD Polish (`src/index.css`, `src/components/TopBar.tsx`, `src/components/ChronicleDrawer.tsx`, `src/components/HexCanvas.tsx`)**: Standardized semantic tokens and reusable `.pill` / `.btn--*` / `.stat-bar` classes; split `TopBar` into a clean `48px` primary bar plus a contextual `36px` Map Sub-Bar with collapsible Brush and Inspector docks; grouped `DynastyPanel` government/modifier/alert strips; moved Chronicle filter chips into an expanded drawer strip; and replaced the permanent lower-left canvas hint with a compact `?` shortcut toggle.
 - **Permanent Regression Gate (`npm run test:soak`, `scripts/soak.ts`)**: Runs deterministic 100y/200y seed reproducibility checks, `validateRuleset()`, `firedEventIds` dead-ruler sweeping (never evicting `dyn:*` bloodline milestones), memory salience pruning, story-arc orphan cleanup, BFS cluster checks, conditional modifier assertions, and Schema v6 save checks.
 - **Political Memory & Story Arcs (`src/game/memory.ts`, `src/game/storyArcs.ts`)**: Structured favors, snubs, betrayals, war outcomes, and marriages (`salience: 1..3`, `opinionHint` kept strictly for weighting/UI so opinion never double-counts) driving bounded multi-beat arcs (*Border Vendetta*, *Shadow Over the Throne*, *Lean Harvests*) with orphan cleanup and memory-reactive events.
 - **Paradox-Style Map Modes & Cluster Labels (`src/render/hexRenderer.ts`, `src/components/TopBar.tsx`, `src/components/HexCanvas.tsx`)**: **`Terrain` | `Diplomatic` | `Government` | `Yield` | `Threat`** modes with legends, dashed coalition rings in Threat mode, and dynamic serif Dynasty labels anchored to each realm's **largest contiguous hex cluster** (BFS).

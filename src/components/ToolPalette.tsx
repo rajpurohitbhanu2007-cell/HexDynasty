@@ -23,6 +23,7 @@ interface ToolPaletteProps {
   brushRadius: number;
   onBrushRadiusChange: (r: number) => void;
   onEnsurePaintTool: () => void;
+  onCollapse?: () => void;
 }
 
 const LAYER_TABS: { id: PaintLayer; label: string }[] = [
@@ -47,14 +48,20 @@ export function ToolPalette({
   brushRadius,
   onBrushRadiusChange,
   onEnsurePaintTool,
+  onCollapse,
 }: ToolPaletteProps) {
   return (
     <aside className="dock dock-left">
       <div className="dock-header">
         <span>Cartographer Brush</span>
-        <span style={{ fontSize: 10, color: 'var(--text-dim)', fontFamily: 'var(--font-sans)' }}>
-          {paintLayer.toUpperCase()}
-        </span>
+        <div className="row row--tight">
+          <span className="text-xs text-dim">{paintLayer.toUpperCase()}</span>
+          {onCollapse && (
+            <button className="btn btn-sm" onClick={onCollapse} title="Collapse Brush dock">
+              ‹
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="dock-section">

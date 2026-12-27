@@ -346,52 +346,61 @@ export function DynastyPanel({
           </div>
         </div>
 
-        <div className="legacy-row">
-          <span className="section-label">Government &amp; Legacies:</span>
-          <span
-            className="pill"
-            style={{
-              borderColor: DEFAULT_RULESET.governments[dynasty.governmentTag].color,
-            }}
-            title={DEFAULT_RULESET.governments[dynasty.governmentTag].summary}
-          >
-            {DEFAULT_RULESET.governments[dynasty.governmentTag].label}
-          </span>
-          {dynastyModStatus.active.map((m, idx) => (
+        <div className="legacy-groups">
+          <div className="legacy-group-row">
+            <span className="legacy-group-label">Realm &amp; Law</span>
             <span
-              key={`act_${idx}_${m.label}`}
-              className="pill pill--success"
-              title={m.requirement ? `Active (${m.requirement})` : 'Always active'}
+              className="pill"
+              style={{ borderColor: DEFAULT_RULESET.governments[dynasty.governmentTag].color }}
+              title={DEFAULT_RULESET.governments[dynasty.governmentTag].summary}
             >
-              ✓ {m.label} ({m.effectText})
+              {DEFAULT_RULESET.governments[dynasty.governmentTag].label}
             </span>
-          ))}
-          {dynastyModStatus.unmet.map((m, idx) => (
-            <span
-              key={`unm_${idx}_${m.label}`}
-              className="pill pill--muted"
-              title={m.requirement ?? 'Requirement not met'}
-            >
-              ○ {m.label} ({m.requirement ?? 'Unmet'})
+            <span className="pill pill--gold text-cap">
+              {dynasty.successionLaw} Succession
             </span>
-          ))}
-          {dynasty.threat > 0 && (
-            <span
-              className={`pill ${dynasty.threat >= 35 ? 'pill--danger' : 'pill--gold'}`}
-            >
-              Expansion Threat: {dynasty.threat}/100
-            </span>
+          </div>
+          <div className="legacy-group-row">
+            <span className="legacy-group-label">Live Modifiers</span>
+            {dynastyModStatus.active.map((m, idx) => (
+              <span
+                key={`act_${idx}_${m.label}`}
+                className="pill pill--success"
+                title={m.requirement ? `Active (${m.requirement})` : 'Always active'}
+              >
+                ✓ {m.label} ({m.effectText})
+              </span>
+            ))}
+            {dynastyModStatus.unmet.map((m, idx) => (
+              <span
+                key={`unm_${idx}_${m.label}`}
+                className="pill pill--muted"
+                title={m.requirement ?? 'Requirement not met'}
+              >
+                ○ {m.label} ({m.requirement ?? 'Unmet'})
+              </span>
+            ))}
+          </div>
+          {(dynasty.threat > 0 || dynastyFactions.length > 0 || dynastyArcs.length > 0) && (
+            <div className="legacy-group-row">
+              <span className="legacy-group-label">Alerts &amp; Arcs</span>
+              {dynasty.threat > 0 && (
+                <span className={`pill ${dynasty.threat >= 35 ? 'pill--danger' : 'pill--gold'}`}>
+                  Expansion Threat: {dynasty.threat}/100
+                </span>
+              )}
+              {dynastyFactions.length > 0 && (
+                <span className="pill pill--danger">
+                  Faction Discontent: {dynastyFactions[0].discontent}% ({dynastyFactions[0].type.replace('_', ' ')})
+                </span>
+              )}
+              {dynastyArcs.map((arc) => (
+                <span key={arc.id} className="pill pill--info">
+                  Arc: {arc.templateId.replace(/_/g, ' ')} (Beat {arc.step + 1})
+                </span>
+              ))}
+            </div>
           )}
-          {dynastyFactions.length > 0 && (
-            <span className="pill pill--danger">
-              Faction Discontent: {dynastyFactions[0].discontent}% ({dynastyFactions[0].type.replace('_', ' ')})
-            </span>
-          )}
-          {dynastyArcs.map((arc) => (
-            <span key={arc.id} className="pill pill--info">
-              Arc: {arc.templateId.replace(/_/g, ' ')} (Beat {arc.step + 1})
-            </span>
-          ))}
         </div>
 
         <div className="tree-container">
