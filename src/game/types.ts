@@ -49,7 +49,60 @@ export type TitleTier = 'barony' | 'county' | 'duchy' | 'kingdom' | 'empire';
 
 export type Gender = 'male' | 'female' | 'other';
 
-export type ChronicleCategory = 'year' | 'economy' | 'birth' | 'death' | 'succession' | 'event';
+export type ChronicleCategory =
+  | 'year'
+  | 'economy'
+  | 'birth'
+  | 'death'
+  | 'succession'
+  | 'diplomacy'
+  | 'war'
+  | 'event';
+
+export interface Alliance {
+  id: string;
+  dynastyA: string;
+  dynastyB: string;
+  formedYear: number;
+  reason: string;
+}
+
+export interface HexClaim {
+  id: string;
+  hexKey: HexKey;
+  claimantDynastyId: string;
+  targetDynastyId: string;
+  createdYear: number;
+}
+
+export interface EventChoiceEffect {
+  gold?: number;
+  food?: number;
+  prestige?: number;
+  levies?: number;
+  opinionDelta?: number;
+  addTraitId?: string;
+}
+
+export interface EventChoice {
+  id: string;
+  label: string;
+  summary: string;
+  effect: EventChoiceEffect;
+  outcomeText: string;
+}
+
+export interface ActiveEventCard {
+  id: string;
+  year: number;
+  dynastyId: string;
+  targetDynastyId?: string;
+  characterId?: string;
+  category: 'unrest' | 'wedding' | 'raid' | 'trade' | 'intrigue';
+  title: string;
+  description: string;
+  choices: EventChoice[];
+}
 
 export interface ChronicleEntry {
   id: string;
@@ -265,6 +318,12 @@ export interface HexMapData {
   characters: Record<string, Character>;
   titles: Record<string, Title>;
   chronicle: ChronicleEntry[];
+  alliances: Alliance[];
+  claims: HexClaim[];
+  /** Opinion score (-100..100) keyed by "dynA|dynB" (sorted) */
+  opinions: Record<string, number>;
+  /** Years since the last interactive choice event */
+  yearsSinceEvent: number;
 }
 
 export interface OverlayState {

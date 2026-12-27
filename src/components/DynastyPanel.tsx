@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { getAlliesForDynasty } from '../game/diplomacy';
 import {
   TIER_COLORS,
   TIER_LABELS,
@@ -104,6 +105,7 @@ export function DynastyPanel({
   const primaryTitle = selectedChar ? getPrimaryTitle(selectedChar, map.titles) : null;
   const heldTitles = selectedChar ? getHeldTitles(selectedChar.id, map.titles) : [];
   const charHouse = selectedChar ? map.houses[selectedChar.houseId] : null;
+  const charAllies = selectedChar ? getAlliesForDynasty(map, selectedChar.dynastyId) : [];
   const allDynastyHexes = Array.from(new Set(dynastyTitles.flatMap((t) => t.hexKeys)));
 
   const handleSubmitChild = () => {
@@ -369,6 +371,21 @@ export function DynastyPanel({
                   </div>
                 </div>
               </div>
+
+              {charAllies.length > 0 && (
+                <div className="chip-wrap" style={{ marginTop: 9 }}>
+                  {charAllies.map((ally) => (
+                    <span
+                      key={ally.id}
+                      className="alliance-badge"
+                      style={{ borderColor: ally.borderColor, color: ally.borderColor }}
+                      title={`Military alliance with Dynasty ${ally.name}`}
+                    >
+                      Allied: {ally.name}
+                    </span>
+                  ))}
+                </div>
+              )}
 
               <div className="char-actions-row">
                 <button

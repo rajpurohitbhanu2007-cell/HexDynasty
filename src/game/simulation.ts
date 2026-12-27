@@ -1,3 +1,4 @@
+import { rollInteractiveEvent } from './diplomacy';
 import {
   TIER_LABELS,
   TIER_ORDER,
@@ -8,6 +9,7 @@ import {
 } from './dynastyData';
 import { cloneMap, computeTileYields } from './mapStore';
 import type {
+  ActiveEventCard,
   Character,
   ChronicleCategory,
   ChronicleEntry,
@@ -302,9 +304,13 @@ export interface AdvanceYearResult {
   nextMap: HexMapData;
   newEntries: ChronicleEntry[];
   summary: string;
+  triggeredEvent: ActiveEventCard | null;
 }
 
-export function advanceYear(prev: HexMapData): AdvanceYearResult {
+export function advanceYear(
+  prev: HexMapData,
+  focusDynastyId?: string,
+): AdvanceYearResult {
   const map = cloneMap(prev);
   const year = map.settings.currentYear + 1;
   map.settings.currentYear = year;
@@ -571,6 +577,24 @@ export function advanceYear(prev: HexMapData): AdvanceYearResult {
     MAX_CHRONICLE_ENTRIES,
   );
 
+  // Roll interactive choice event every 2-4 years
+  let triggeredEvent: ActiveEventCard | null = null;
+  const nextYearsSince = (map.yearsSinceEvent ?? 0) + 1;
+  const eventFocusId =
+    focusDynastyId && map.dynasties[focusDynastyId]
+      ? focusDynastyId
+      : Object.keys(map.dynasties)[0];
+
+  if (
+    eventFocusId &&
+    ((nextYearsSince >= 2 && Math.random() < 0.45) || nextYearsSince >= 4)
+  ) {
+    triggeredEvent = rollInteractiveEvent(map, eventFocusId);
+    map.yearsSinceEvent = triggeredEvent ? 0 : nextYearsSince;
+  } else {
+    map.yearsSinceEvent = nextYearsSince;
+  }
+
   const synced = syncHeldHexKeys({
     ...map,
     chronicle: mergedChronicle,
@@ -580,5 +604,6 @@ export function advanceYear(prev: HexMapData): AdvanceYearResult {
     nextMap: synced,
     newEntries: [yearHeader, ...newEntries],
     summary: `Year ${year}: ${yearSummary}`,
+    triggeredEvent,
   };
 }

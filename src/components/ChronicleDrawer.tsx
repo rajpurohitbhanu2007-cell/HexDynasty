@@ -11,6 +11,8 @@ interface ChronicleDrawerProps {
 
 const FILTER_TABS: { id: 'all' | ChronicleCategory; label: string }[] = [
   { id: 'all', label: 'All' },
+  { id: 'war', label: 'War' },
+  { id: 'diplomacy', label: 'Diplomacy' },
   { id: 'succession', label: 'Succession' },
   { id: 'birth', label: 'Births' },
   { id: 'death', label: 'Deaths' },
@@ -24,7 +26,9 @@ const CATEGORY_COLORS: Record<ChronicleCategory, string> = {
   birth: '#68d391',
   death: '#e07a5f',
   succession: '#c8a2f2',
-  event: '#73c6f0',
+  diplomacy: '#73c6f0',
+  war: '#ff7d6b',
+  event: '#f6d365',
 };
 
 export function ChronicleDrawer({

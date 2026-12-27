@@ -1,4 +1,5 @@
 import { DEFAULT_OWNERS, RESOURCE_LIST, TERRAIN_MAP } from './catalog';
+import { seedInitialOpinions } from './diplomacy';
 import { seedDynasticData } from './dynastyData';
 import {
   getNeighborCoord,
@@ -310,7 +311,7 @@ export function generateHexMap(width: number, height: number, seed: number): Hex
       height,
       seed,
       name: `Realm #${seed % 10000}`,
-      version: 3,
+      version: 4,
       currentYear,
     },
     tiles,
@@ -325,8 +326,12 @@ export function generateHexMap(width: number, height: number, seed: number): Hex
         year: currentYear,
         category: 'year',
         title: `Year ${currentYear}`,
-        detail: 'Chronicle opened. Advance the year to age characters, collect yields, and test succession.',
+        detail: 'Chronicle opened. Advance the year, forge marriage alliances, fabricate claims, or wage border wars.',
       },
     ],
+    alliances: [],
+    claims: [],
+    opinions: seedInitialOpinions(Object.keys(seeded.dynasties)),
+    yearsSinceEvent: 0,
   };
 }

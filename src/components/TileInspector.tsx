@@ -6,6 +6,7 @@ import {
   TERRAIN_LIST,
   TERRAIN_MAP,
 } from '../game/catalog';
+import { CLAIM_GOLD_COST, CLAIM_PRESTIGE_COST } from '../game/diplomacy';
 import { TIER_COLORS, TIER_LABELS } from '../game/dynastyData';
 import { computeTileYields } from '../game/mapStore';
 import type { HexMapData, HexTile } from '../game/types';
@@ -13,9 +14,12 @@ import type { HexMapData, HexTile } from '../game/types';
 interface TileInspectorProps {
   map: HexMapData;
   selectedKey: string | null;
+  activeDynastyId: string;
   onUpdateTile: (key: string, patch: Partial<HexTile>) => void;
   onToggleRiverEdge: (key: string, edge: number) => void;
   onOpenCharacter: (charId: string) => void;
+  onFabricateClaim: (claimantDynastyId: string, hexKey: string) => void;
+  onDeclareWar: (claimId: string) => void;
 }
 
 const EDGE_LABELS = ['E', 'SE', 'SW', 'W', 'NW', 'NE'];
@@ -23,9 +27,12 @@ const EDGE_LABELS = ['E', 'SE', 'SW', 'W', 'NW', 'NE'];
 export function TileInspector({
   map,
   selectedKey,
+  activeDynastyId,
   onUpdateTile,
   onToggleRiverEdge,
   onOpenCharacter,
+  onFabricateClaim,
+  onDeclareWar,
 }: TileInspectorProps) {
   const tile = selectedKey ? map.tiles[selectedKey] : null;
 
@@ -299,6 +306,39 @@ export function TileInspector({
                   Open Ruler &amp; Family Tree
                 </button>
               )}
+              {owner?.dynastyId && owner.dynastyId !== activeDynastyId && (() => {
+                const existingClaim = map.claims.find(
+                  (c) => c.hexKey === tile.key && c.claimantDynastyId === activeDynastyId,
+                );
+                if (existingClaim) {
+                  return (
+                    <button
+                      className="btn btn-sm"
+                      style={{
+                        marginTop: 5,
+                        width: '100%',
+                        justifyContent: 'center',
+                        background: 'rgba(196,69,54,0.28)',
+                        borderColor: '#e06558',
+                        color: '#ffd6d1',
+                      }}
+                      onClick={() => onDeclareWar(existingClaim.id)}
+                    >
+                      Declare Border War
+                    </button>
+                  );
+                }
+                return (
+                  <button
+                    className="btn btn-sm"
+                    style={{ marginTop: 5, width: '100%', justifyContent: 'center' }}
+                    onClick={() => onFabricateClaim(activeDynastyId, tile.key)}
+                    title={`Costs ${CLAIM_GOLD_COST} Gold & ${CLAIM_PRESTIGE_COST} Prestige`}
+                  >
+                    Fabricate Claim ({CLAIM_GOLD_COST}G / {CLAIM_PRESTIGE_COST}P)
+                  </button>
+                );
+              })()}
             </div>
           );
         })()}

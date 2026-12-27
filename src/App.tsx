@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChronicleDrawer } from './components/ChronicleDrawer';
+import { DiplomacyPanel } from './components/DiplomacyPanel';
 import { DynastyPanel } from './components/DynastyPanel';
+import { EventModal } from './components/EventModal';
 import { HexCanvas } from './components/HexCanvas';
+import { SaveLoadModal } from './components/SaveLoadModal';
 import { TileInspector } from './components/TileInspector';
 import { ToolPalette } from './components/ToolPalette';
-import { TopBar } from './components/TopBar';
+import { TopBar, type WorkspaceView } from './components/TopBar';
 import { TERRAIN_MAP } from './game/catalog';
+import {
+  applyEventChoice,
+  arrangeMarriage,
+  declareBorderWar,
+  fabricateClaim,
+} from './game/diplomacy';
 import { pickHeirId, syncHeldHexKeys } from './game/dynastyData';
 import {
   HEX_SIZE,
@@ -24,9 +33,11 @@ import {
 } from './game/mapStore';
 import { advanceYear } from './game/simulation';
 import type {
+  ActiveEventCard,
   CameraState,
   Character,
   EditorTool,
+  EventChoice,
   Gender,
   HexKey,
   HexMapData,
@@ -89,7 +100,7 @@ export default function App() {
   });
 
   const [camera, setCamera] = useState<CameraState>(() => computeMapCenter(map));
-  const [viewMode, setViewMode] = useState<'map' | 'dynasty'>('map');
+  const [viewMode, setViewMode] = useState<WorkspaceView>('map');
   const [selectedDynastyId, setSelectedDynastyId] = useState<string>(
     () => Object.keys(map.dynasties)[0] ?? '',
   );
@@ -127,6 +138,8 @@ export default function App() {
   });
 
   const [newMapModalOpen, setNewMapModalOpen] = useState(false);
+  const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [activeEvent, setActiveEvent] = useState<ActiveEventCard | null>(null);
   const [genSize, setGenSize] = useState<'small' | 'medium' | 'large'>('medium');
   const [genSeed, setGenSeed] = useState<string>('1066');
   const [chronicleOpen, setChronicleOpen] = useState<boolean>(false);
@@ -669,16 +682,87 @@ export default function App() {
 
   const handleAdvanceYear = useCallback(
     (years = 1) => {
+      if (activeEvent) {
+        showToast('Resolve the active event card first!');
+        return;
+      }
       pushSnapshot();
       let working = mapRef.current;
       let lastSummary = '';
+      let triggered: ActiveEventCard | null = null;
       for (let i = 0; i < years; i++) {
-        const res = advanceYear(working);
+        const res = advanceYear(working, selectedDynastyId);
         working = res.nextMap;
         lastSummary = res.summary;
+        if (res.triggeredEvent && !triggered) {
+          triggered = res.triggeredEvent;
+          // Pause multi-year simulation on interactive choice event
+          if (years > 1) {
+            setMap(working);
+            setActiveEvent(triggered);
+            showToast(`Event in Year ${working.settings.currentYear}: ${triggered.title}`);
+            return;
+          }
+        }
       }
       setMap(working);
+      if (triggered) {
+        setActiveEvent(triggered);
+      }
       showToast(years > 1 ? `Advanced +${years} years · ${lastSummary}` : lastSummary);
+    },
+    [activeEvent, pushSnapshot, selectedDynastyId, showToast],
+  );
+
+  const handleEventChoice = useCallback(
+    (choice: EventChoice) => {
+      if (!activeEvent) return;
+      pushSnapshot();
+      setMap((prev) => applyEventChoice(prev, activeEvent, choice));
+      setActiveEvent(null);
+      showToast(choice.outcomeText);
+    },
+    [activeEvent, pushSnapshot, showToast],
+  );
+
+  const handleArrangeMarriage = useCallback(
+    (charAId: string, charBId: string) => {
+      const res = arrangeMarriage(mapRef.current, charAId, charBId);
+      if (!res.ok) {
+        showToast(res.error);
+        return;
+      }
+      pushSnapshot();
+      setMap(res.nextMap);
+      showToast(res.message);
+    },
+    [pushSnapshot, showToast],
+  );
+
+  const handleFabricateClaim = useCallback(
+    (claimantDynastyId: string, hexKey: HexKey) => {
+      const res = fabricateClaim(mapRef.current, claimantDynastyId, hexKey);
+      if (!res.ok) {
+        showToast(res.error);
+        return;
+      }
+      pushSnapshot();
+      setMap(res.nextMap);
+      showToast(res.message);
+    },
+    [pushSnapshot, showToast],
+  );
+
+  const handleDeclareWar = useCallback(
+    (claimId: string) => {
+      const res = declareBorderWar(mapRef.current, claimId);
+      if (!res.ok) {
+        showToast(res.error);
+        return;
+      }
+      pushSnapshot();
+      setMap(res.nextMap);
+      showToast(res.message);
     },
     [pushSnapshot, showToast],
   );
@@ -800,6 +884,7 @@ export default function App() {
           setGenSeed(String(Math.floor(Math.random() * 9000 + 1000)));
           setNewMapModalOpen(true);
         }}
+        onOpenSaves={() => setSaveModalOpen(true)}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
       />
@@ -855,15 +940,18 @@ export default function App() {
           <TileInspector
             map={map}
             selectedKey={selectedKey}
+            activeDynastyId={activeDynasty?.id ?? ''}
             onUpdateTile={handleUpdateTile}
             onToggleRiverEdge={(key, edge) => {
               pushSnapshot();
               handleToggleRiverEdge(key, edge);
             }}
             onOpenCharacter={handleOpenCharacter}
+            onFabricateClaim={handleFabricateClaim}
+            onDeclareWar={handleDeclareWar}
           />
         </main>
-      ) : (
+      ) : viewMode === 'dynasty' ? (
         <main style={{ position: 'relative', display: 'grid', minHeight: 0, overflow: 'hidden' }}>
           <DynastyPanel
             map={map}
@@ -885,6 +973,20 @@ export default function App() {
             onAddSpouse={handleAddSpouse}
             onToggleTrait={handleToggleTrait}
             onCloseToMap={() => setViewMode('map')}
+          />
+          {toast && <div className="toast">{toast}</div>}
+        </main>
+      ) : (
+        <main style={{ position: 'relative', display: 'grid', minHeight: 0, overflow: 'hidden' }}>
+          <DiplomacyPanel
+            map={map}
+            selectedDynastyId={selectedDynastyId}
+            onSelectDynasty={setSelectedDynastyId}
+            onArrangeMarriage={handleArrangeMarriage}
+            onFabricateClaim={handleFabricateClaim}
+            onDeclareWar={handleDeclareWar}
+            onFocusHex={handleFocusHex}
+            onOpenCharacter={handleOpenCharacter}
           />
           {toast && <div className="toast">{toast}</div>}
         </main>
@@ -917,6 +1019,44 @@ export default function App() {
           <span>Zoom: {Math.round(camera.zoom * 100)}%</span>
         </div>
       </footer>
+
+      {saveModalOpen && (
+        <SaveLoadModal
+          map={map}
+          onLoadMap={(loaded, msg) => {
+            pushSnapshot();
+            setMap(loaded);
+            setSelectedKey(null);
+            setSelectedDynastyId(Object.keys(loaded.dynasties)[0] ?? '');
+            setSelectedCharId(
+              Object.values(loaded.characters).find((c) => c.alive && c.primaryTitleId)?.id ?? null,
+            );
+            setCamera(computeMapCenter(loaded));
+            showToast(msg);
+          }}
+          onExportJson={handleExportJson}
+          onTriggerImport={() => {
+            setSaveModalOpen(false);
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.json,application/json';
+            input.onchange = async () => {
+              const f = input.files?.[0];
+              if (f) await handleImportJson(f);
+            };
+            input.click();
+          }}
+          onClose={() => setSaveModalOpen(false)}
+        />
+      )}
+
+      {activeEvent && (
+        <EventModal
+          event={activeEvent}
+          dynastyName={map.dynasties[activeEvent.dynastyId]?.name ?? 'Realm'}
+          onChoose={handleEventChoice}
+        />
+      )}
 
       {newMapModalOpen && (
         <div className="modal-backdrop" onClick={() => setNewMapModalOpen(false)}>

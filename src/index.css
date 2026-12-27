@@ -898,3 +898,139 @@ button {
   color: var(--text-dim);
   flex-shrink: 0;
 }
+
+/* v0.4 Diplomacy, War, Alliances & Event Cards */
+.diplomacy-shell {
+  display: grid;
+  grid-template-columns: 248px 1fr 296px;
+  min-height: 0;
+  overflow: hidden;
+  background: #0b1118;
+}
+
+.diplo-center {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  background: radial-gradient(circle at 50% 25%, #162332 0%, #0b1118 75%);
+}
+
+.diplo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.diplo-card {
+  background: rgba(16, 22, 30, 0.9);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.claim-hex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+}
+
+.accept-bar {
+  height: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.accept-fill {
+  height: 100%;
+  transition: width 0.18s ease;
+}
+
+.war-vs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding: 6px 8px;
+  background: #0e141c;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 5px;
+}
+
+.alliance-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--gold);
+  background: rgba(104, 211, 145, 0.1);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.event-modal {
+  width: 470px;
+  max-width: calc(100vw - 32px);
+  background: linear-gradient(180deg, #1a2432 0%, #101722 100%);
+  border: 2px solid var(--gold);
+  border-radius: 10px;
+  padding: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+}
+
+.event-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.event-modal h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  color: var(--gold-bright);
+}
+
+.event-desc {
+  margin: 0 0 16px;
+  line-height: 1.55;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.event-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.event-choice-btn {
+  text-align: left;
+  padding: 10px 12px;
+  background: #141c28;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  transition: background 0.12s, border-color 0.12s, transform 0.08s;
+}
+
+.event-choice-btn:hover {
+  background: rgba(201, 162, 75, 0.18);
+  border-color: var(--gold-bright);
+  transform: translateY(-1px);
+}
+
+.event-choice-title {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--gold-bright);
+}
+
+.event-choice-summary {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}

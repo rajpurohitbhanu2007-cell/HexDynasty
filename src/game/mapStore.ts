@@ -1,4 +1,5 @@
 import { RESOURCE_MAP, STRUCTURE_MAP, TERRAIN_MAP, ZERO_YIELDS } from './catalog';
+import { seedInitialOpinions } from './diplomacy';
 import { seedDynasticData } from './dynastyData';
 import { getNeighborCoord, hexKey } from './hexMath';
 import type {
@@ -233,6 +234,10 @@ export function cloneMap(map: HexMapData): HexMapData {
     characters,
     titles,
     chronicle: map.chronicle.map((c) => ({ ...c })),
+    alliances: map.alliances.map((a) => ({ ...a })),
+    claims: map.claims.map((c) => ({ ...c })),
+    opinions: { ...map.opinions },
+    yearsSinceEvent: map.yearsSinceEvent ?? 0,
   };
 }
 
@@ -344,7 +349,7 @@ export function deserializeMap(
           height: parsed.settings.height,
           seed: typeof parsed.settings.seed === 'number' ? parsed.settings.seed : 1,
           name: typeof parsed.settings.name === 'string' ? parsed.settings.name : 'Imported Map',
-          version: 3,
+          version: 4,
           currentYear,
         },
         tiles: normalizedTiles,
@@ -354,6 +359,13 @@ export function deserializeMap(
         characters: dynData.characters,
         titles: dynData.titles,
         chronicle,
+        alliances: Array.isArray(parsed.alliances) ? parsed.alliances : [],
+        claims: Array.isArray(parsed.claims) ? parsed.claims : [],
+        opinions:
+          parsed.opinions && typeof parsed.opinions === 'object'
+            ? parsed.opinions
+            : seedInitialOpinions(Object.keys(normalizedDynasties)),
+        yearsSinceEvent: typeof parsed.yearsSinceEvent === 'number' ? parsed.yearsSinceEvent : 0,
       },
     };
   } catch (err) {

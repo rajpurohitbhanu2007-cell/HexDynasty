@@ -1,9 +1,11 @@
 import { useRef } from 'react';
 import type { Dynasty, EditorTool, OverlayState } from '../game/types';
 
+export type WorkspaceView = 'map' | 'dynasty' | 'diplomacy';
+
 interface TopBarProps {
-  viewMode: 'map' | 'dynasty';
-  onViewModeChange: (mode: 'map' | 'dynasty') => void;
+  viewMode: WorkspaceView;
+  onViewModeChange: (mode: WorkspaceView) => void;
   currentYear: number;
   activeDynasty: Dynasty | null;
   onAdvanceYear: (years: number) => void;
@@ -17,6 +19,7 @@ interface TopBarProps {
   onRedo: () => void;
   onRecenter: () => void;
   onOpenNewMap: () => void;
+  onOpenSaves: () => void;
   onExportJson: () => void;
   onImportJson: (file: File) => void;
 }
@@ -56,6 +59,7 @@ export function TopBar({
   onRedo,
   onRecenter,
   onOpenNewMap,
+  onOpenSaves,
   onExportJson,
   onImportJson,
 }: TopBarProps) {
@@ -70,7 +74,7 @@ export function TopBar({
           <path d="M8.5 16h7" strokeLinecap="round" />
         </svg>
         <span className="brand-title">HexDynasty</span>
-        <span className="brand-sub">v0.3</span>
+        <span className="brand-sub">v0.4</span>
       </div>
 
       <div className="toolbar-group" aria-label="Workspace view">
@@ -79,13 +83,19 @@ export function TopBar({
             className={viewMode === 'map' ? 'active' : ''}
             onClick={() => onViewModeChange('map')}
           >
-            Map Editor
+            Map
           </button>
           <button
             className={viewMode === 'dynasty' ? 'active' : ''}
             onClick={() => onViewModeChange('dynasty')}
           >
-            Dynasty &amp; Tree
+            Dynasty
+          </button>
+          <button
+            className={viewMode === 'diplomacy' ? 'active' : ''}
+            onClick={() => onViewModeChange('diplomacy')}
+          >
+            Diplo &amp; War
           </button>
         </div>
       </div>
@@ -166,7 +176,7 @@ export function TopBar({
         </>
       )}
 
-      {viewMode === 'dynasty' && (
+      {viewMode !== 'map' && (
         <div className="toolbar-group" aria-label="History">
           <button className="btn" onClick={onUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
             Undo
@@ -178,11 +188,14 @@ export function TopBar({
       )}
 
       <div className="toolbar-group" aria-label="File actions">
+        <button className="btn" onClick={onOpenSaves} title="Save / Load Slots">
+          Saves
+        </button>
         <button className="btn gold" onClick={onOpenNewMap}>
           New Map
         </button>
         <button className="btn" onClick={onExportJson}>
-          Export JSON
+          Export
         </button>
         <button className="btn" onClick={() => fileRef.current?.click()}>
           Import

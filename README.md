@@ -2,29 +2,19 @@
 
 A grand strategy prototype combining a **Civilization-style hexagonal grid** (tile properties, buildings, adjacency bonuses) with **Crusader Kings 3-style dynastic gameplay** (characters, houses, bloodlines, traits, governments, succession, and politics).
 
-## Current Milestone: v0.3 — Playable Annual Simulation Loop & Chronicle
+## Current Milestone: v0.4 — Diplomacy, Border Wars, Events & Save Slots
 
 Built with **Vite + React + TypeScript + HTML5 Canvas** with a headless simulation core in `src/game/`.
 
 ### Features
-- **Pointy-top axial `(q, r)` hex grid** with smooth pan, cursor-centered zoom, and hover/selection highlights
-- **Procedural seeded map generator** (Small / Medium / Large, continents, biomes, rivers, resources, starter houses & holdings)
-- **Rich tile properties**: terrain, elevation, fertility, wealth, development, fort level, river edges, resource, structure, owner/house, culture, faith, holding name, and notes
-- **Computed yields with adjacency bonuses**: Food, Gold, Production, Levies, Prestige, and Defense
-- **Editor tools**: Select/Inspect, Paint Brush (single or radius-2 ring), River Edge, Eyedropper, Erase, Undo/Redo
-- **Dynasty, House, Character & Title Data Structures (`src/game/dynastyData.ts`)**:
-  - **Dynasty**: ID, name, motto, color, founder, founded year, prestige, renown, government tag, `successionLaw` (`primogeniture` | `partition`), `treasury`, and bloodline legacies
-  - **House**: Main and cadet branches linked to a Dynasty
-  - **Character**: ID, name, age, gender, alive/deceased, family graph links (`fatherId`, `motherId`, `spouseIds`, `childIds`), CK3 attributes (`martial`, `stewardship`, `intrigue`, `diplomacy`, `learning`) with live realm impact calculations, traits, `primaryTitleId`, and synced `heldHexKeys`
-  - **Title**: De jure hierarchy (`empire`, `kingdom`, `duchy`, `county`, `barony`) connecting holders, heirs, and hex coordinates
-- **Annual Simulation Loop (`src/game/simulation.ts`)**:
-  - **Next Year** / **+5Y** controls in the top bar with live Gold, Food, and Prestige pills
-  - Ages all living characters, accumulates Gold/Food/Prestige/Levies from held hex yields + CK3 attribute modifiers, and gradually develops owned hexes
-  - Chance-based **births** for married couples (with congenital trait inheritance), **age-based mortality**, occasional flavor realm events, and automatic **Primogeniture or Partition succession** on ruler death
-- **Collapsible Chronicle / Year Log Drawer (`src/components/ChronicleDrawer.tsx`)**:
-  - Starts collapsed as a headline strip; expands to browse/filter events by category (`Succession`, `Births`, `Deaths`, `Economy`, `Events`) with jump buttons straight to characters and hexes
-- **Interactive Character Panel & SVG Family Tree**: Switch between **Map Editor** and **Dynasty & Tree**, browse bloodlines/houses/titles, add children/spouses, toggle traits, switch succession laws, and jump directly to held hexes on the map
-- **JSON Export / Import** (auto-upgrades v0.1/v0.2 maps) and automatic `localStorage` persistence
+- **Hex Grid & Tile Editor (`src/game/hexMath.ts`, `src/render/hexRenderer.ts`)**: Pointy-top axial grid, procedural continents, rivers, 10 terrains, 10 resources, 11 structures, adjacency yields, overlays, Undo/Redo, and brush painting.
+- **Dynasties, Houses, Characters & Titles (`src/game/dynastyData.ts`)**: Full family graph links, CK3 attributes with live modifiers, traits, cadet branches, de jure title tiers, and SVG Family Tree with **Alliance Badges** on Character Sheets.
+- **Annual Simulation Loop & Chronicle (`src/game/simulation.ts`, `src/components/ChronicleDrawer.tsx`)**: **Next Year** / **+5Y** ticks aging, treasury yields, chance-based births, age-based mortality, Primogeniture & Partition succession, and collapsible filterable Chronicle Drawer.
+- **Diplomacy & Warfare (`src/game/diplomacy.ts`, `src/components/DiplomacyPanel.tsx`)**:
+  - **Arrange Marriage & Alliances**: Opinion + prestige + diplomacy acceptance scoring, spouse linking, mutual military alliances, and live Alliance Badges.
+  - **Claims & Border Wars**: Fabricate claims on enemy hexes for Gold & Prestige, declare war scaled by Martial modifiers + allied levies, resolve 3-skirmish clashes, flip hex ownership on victory, and log war/peace entries to the Chronicle.
+- **Interactive Event Cards (`src/components/EventModal.tsx`)**: Choice popups every few years (peasant unrest, royal banquets, border raids, guild charters) that mutate Gold, Food, Prestige, Levies, Opinion, and Traits.
+- **Save & Load Slots (`src/game/saveManager.ts`, `src/components/SaveLoadModal.tsx`)**: 3 named `localStorage` save slots alongside automatic autosave and backwards-compatible JSON Export/Import.
 
 ### Roadmap
 1. **v0.1 (Current):** Hex grid, tile properties, structures, adjacency yields, and tile editor
