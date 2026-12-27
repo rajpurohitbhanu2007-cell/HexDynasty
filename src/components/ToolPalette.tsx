@@ -1,4 +1,5 @@
 import { RESOURCE_LIST, STRUCTURE_LIST, TERRAIN_LIST } from '../game/catalog';
+import { HeraldicCrest } from './HeraldicCrest';
 import type {
   PaintLayer,
   RealmOwner,
@@ -187,7 +188,13 @@ export function ToolPalette({
                   onEnsurePaintTool();
                 }}
               >
-                <span className="swatch" style={{ background: o.color, borderColor: o.borderColor }} />
+                <HeraldicCrest
+                  dynastyId={o.dynastyId ?? o.id}
+                  color={o.color}
+                  borderColor={o.borderColor}
+                  size={24}
+                  title={o.name}
+                />
                 <div>
                   <div className="brush-title">{o.name}</div>
                   <div className="brush-meta">

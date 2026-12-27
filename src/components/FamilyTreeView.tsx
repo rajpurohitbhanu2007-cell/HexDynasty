@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { getEffectiveAttributes, getPrimaryTitle } from '../game/dynastyData';
+import { HeraldicCrest } from './HeraldicCrest';
 import type { Character, Dynasty, House, Title } from '../game/types';
 
 interface FamilyTreeViewProps {
@@ -243,6 +244,16 @@ export function FamilyTreeView({
 
   return (
     <div className="tree-scroll">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 10px 0', color: 'var(--text-dim)', fontSize: 11 }}>
+        <HeraldicCrest
+          dynastyId={dynasty.id}
+          color={dynasty.color}
+          borderColor={dynasty.borderColor}
+          size={18}
+          title={dynasty.name}
+        />
+        <span>House {dynasty.name} Lineage Tree · {layout.nodes.length} members</span>
+      </div>
       <svg
         width={layout.totalWidth}
         height={layout.totalHeight}
@@ -365,6 +376,17 @@ export function FamilyTreeView({
               >
                 {char.name.length > 20 ? `${char.name.slice(0, 19)}…` : char.name}
               </text>
+
+              {/* Small crest badge on corner */}
+              <circle
+                cx={NODE_W - 14}
+                cy={34}
+                r={5}
+                fill={house?.color ?? dynasty.color}
+                stroke={house?.borderColor ?? dynasty.borderColor}
+                strokeWidth={1.2}
+                opacity={char.alive ? 0.95 : 0.45}
+              />
 
               {/* Primary title or branch subtitle */}
               <text x={14} y={49} fill="#8a96a6" fontSize={9.5}>

@@ -332,6 +332,7 @@ export function generateHexMap(width: number, height: number, seed: number): Hex
     alliances: [],
     claims: [],
     opinions: seedInitialOpinions(Object.keys(seeded.dynasties)),
+    schemes: [],
     yearsSinceEvent: 0,
   };
 }

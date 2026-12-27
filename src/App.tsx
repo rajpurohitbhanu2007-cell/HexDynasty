@@ -12,8 +12,10 @@ import { TERRAIN_MAP } from './game/catalog';
 import {
   applyEventChoice,
   arrangeMarriage,
+  cancelScheme,
   declareBorderWar,
   fabricateClaim,
+  startScheme,
 } from './game/diplomacy';
 import { pickHeirId, syncHeldHexKeys } from './game/dynastyData';
 import {
@@ -45,6 +47,7 @@ import type {
   OverlayState,
   PaintLayer,
   ResourceType,
+  SchemeType,
   StructureType,
   SuccessionLaw,
   TerrainType,
@@ -767,6 +770,29 @@ export default function App() {
     [pushSnapshot, showToast],
   );
 
+  const handleStartScheme = useCallback(
+    (type: SchemeType, ownerDynastyId: string, targetCharId: string) => {
+      const res = startScheme(mapRef.current, type, ownerDynastyId, targetCharId);
+      if (!res.ok) {
+        showToast(res.error);
+        return;
+      }
+      pushSnapshot();
+      setMap(res.nextMap);
+      showToast(res.message);
+    },
+    [pushSnapshot, showToast],
+  );
+
+  const handleCancelScheme = useCallback(
+    (schemeId: string) => {
+      pushSnapshot();
+      setMap((prev) => cancelScheme(prev, schemeId));
+      showToast('Scheme cancelled');
+    },
+    [pushSnapshot, showToast],
+  );
+
   const handleChangeSuccessionLaw = useCallback(
     (dynastyId: string, law: SuccessionLaw) => {
       pushSnapshot();
@@ -985,6 +1011,8 @@ export default function App() {
             onArrangeMarriage={handleArrangeMarriage}
             onFabricateClaim={handleFabricateClaim}
             onDeclareWar={handleDeclareWar}
+            onStartScheme={handleStartScheme}
+            onCancelScheme={handleCancelScheme}
             onFocusHex={handleFocusHex}
             onOpenCharacter={handleOpenCharacter}
           />

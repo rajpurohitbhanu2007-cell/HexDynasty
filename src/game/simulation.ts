@@ -1,4 +1,4 @@
-import { rollInteractiveEvent } from './diplomacy';
+import { adjustOpinion, computeSchemeChance, rollInteractiveEvent } from './diplomacy';
 import {
   TIER_LABELS,
   TIER_ORDER,
@@ -517,7 +517,101 @@ export function advanceYear(
     }
   }
 
-  // 5. Refresh all title heirs & sync held hex keys
+  // 5b. Progress active Sway / Assassinate schemes
+  const remainingSchemes = [];
+  for (const scheme of map.schemes ?? []) {
+    const ownerChar = map.characters[scheme.ownerCharId];
+    const targetChar = map.characters[scheme.targetCharId];
+    if (!ownerChar?.alive || !targetChar?.alive) {
+      logEntry(
+        newEntries,
+        year,
+        'diplomacy',
+        `Scheme Ended (${scheme.type})`,
+        `The plot involving ${targetChar?.name ?? 'target'} ended because a participant died.`,
+        { dynastyId: scheme.ownerDynastyId, characterId: scheme.targetCharId },
+      );
+      continue;
+    }
+
+    const ownerEff = getEffectiveAttributes(ownerChar);
+    const targetEff = getEffectiveAttributes(targetChar);
+    scheme.successChance = computeSchemeChance(map, scheme.type, ownerChar, targetChar);
+
+    const stepGain =
+      scheme.type === 'sway'
+        ? Math.max(22, 28 + Math.round((ownerEff.diplomacy - 8) * 2.5))
+        : Math.max(20, 26 + Math.round((ownerEff.intrigue - targetEff.intrigue * 0.45) * 3));
+
+    scheme.progress = Math.min(100, scheme.progress + stepGain);
+
+    if (scheme.progress < 100) {
+      remainingSchemes.push(scheme);
+      continue;
+    }
+
+    // Resolve scheme
+    const succeeded = Math.random() * 100 < scheme.successChance;
+    if (scheme.type === 'sway') {
+      if (succeeded) {
+        const boost = 20 + Math.round(ownerEff.diplomacy * 0.7);
+        adjustOpinion(map, scheme.ownerDynastyId, scheme.targetDynastyId, boost);
+        logEntry(
+          newEntries,
+          year,
+          'diplomacy',
+          `Sway Succeeded: ${targetChar.name}`,
+          `${ownerChar.name} charmed ${targetChar.name} (+${boost} Opinion with Dynasty ${map.dynasties[scheme.targetDynastyId]?.name ?? ''}).`,
+          { dynastyId: scheme.ownerDynastyId, characterId: targetChar.id },
+        );
+      } else {
+        adjustOpinion(map, scheme.ownerDynastyId, scheme.targetDynastyId, -6);
+        logEntry(
+          newEntries,
+          year,
+          'diplomacy',
+          `Sway Backfired: ${targetChar.name}`,
+          `${ownerChar.name}'s overtures offended ${targetChar.name} (-6 Opinion).`,
+          { dynastyId: scheme.ownerDynastyId, characterId: targetChar.id },
+        );
+      }
+    } else {
+      // Assassinate resolution
+      if (succeeded) {
+        targetChar.alive = false;
+        targetChar.deathYear = year;
+        deaths += 1;
+        logEntry(
+          newEntries,
+          year,
+          'death',
+          `Assassinated: ${targetChar.name}`,
+          `Agents of ${ownerChar.name} eliminated ${targetChar.name} (${scheme.successChance}% plot odds).`,
+          { dynastyId: scheme.ownerDynastyId, characterId: targetChar.id, hexKey: targetChar.heldHexKeys[0] },
+        );
+        const hadTitle = Object.values(map.titles).some((t) => t.holderId === targetChar.id);
+        if (hadTitle) {
+          successions += 1;
+          executeSuccession(map, targetChar, year, newEntries);
+        }
+      } else {
+        adjustOpinion(map, scheme.ownerDynastyId, scheme.targetDynastyId, -35);
+        const ownerDyn = map.dynasties[scheme.ownerDynastyId];
+        if (ownerDyn) ownerDyn.prestige = Math.max(0, ownerDyn.prestige - 25);
+        logEntry(
+          newEntries,
+          year,
+          'diplomacy',
+          `Plot Exposed: ${targetChar.name}`,
+          `${ownerChar.name}'s assassination attempt against ${targetChar.name} failed (-35 Opinion, -25 Prestige).`,
+          { dynastyId: scheme.ownerDynastyId, characterId: targetChar.id },
+        );
+      }
+    }
+  }
+  map.schemes = remainingSchemes;
+
+  // 6. Refresh all title heirs & sync held hex keys
   for (const title of Object.values(map.titles)) {
     if (title.holderId && map.characters[title.holderId]) {
       title.heirId = pickHeirId(map.characters[title.holderId], map.characters);

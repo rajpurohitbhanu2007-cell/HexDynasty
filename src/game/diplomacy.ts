@@ -10,6 +10,8 @@ import type {
   HexClaim,
   HexKey,
   HexMapData,
+  Scheme,
+  SchemeType,
 } from './types';
 
 export const CLAIM_GOLD_COST = 40;
@@ -103,6 +105,13 @@ export function seedInitialOpinions(dynastyIds: string[]): Record<string, number
   return opinions;
 }
 
+export function isMarriageEligible(map: HexMapData, char: Character): boolean {
+  if (!char.alive) return false;
+  if (char.age < 16) return false;
+  const hasLivingSpouse = char.spouseIds.some((sid) => map.characters[sid]?.alive);
+  return !hasLivingSpouse;
+}
+
 export function arrangeMarriage(
   prev: HexMapData,
   charAId: string,
@@ -112,6 +121,10 @@ export function arrangeMarriage(
   const charB = prev.characters[charBId];
   if (!charA || !charB) return { ok: false, error: 'Selected character not found.' };
   if (!charA.alive || !charB.alive) return { ok: false, error: 'Both characters must be alive.' };
+  if (charA.age < 16 || charB.age < 16) return { ok: false, error: 'Both characters must be at least age 16.' };
+  if (charA.spouseIds.some((sid) => prev.characters[sid]?.alive) || charB.spouseIds.some((sid) => prev.characters[sid]?.alive)) {
+    return { ok: false, error: 'Both characters must be unmarried.' };
+  }
   if (charA.id === charB.id) return { ok: false, error: 'Cannot marry a character to themselves.' };
   if (charA.spouseIds.includes(charB.id)) return { ok: false, error: 'Already married.' };
 
@@ -598,5 +611,86 @@ export function applyEventChoice(
     detail: choice.outcomeText,
   };
   map.chronicle = [entry, ...map.chronicle].slice(0, 400);
+  return map;
+}
+
+export function computeSchemeChance(
+  map: HexMapData,
+  type: SchemeType,
+  ownerChar: Character,
+  targetChar: Character,
+): number {
+  const oa = getEffectiveAttributes(ownerChar);
+  const ta = getEffectiveAttributes(targetChar);
+  if (type === 'sway') {
+    const op = getOpinion(map, ownerChar.dynastyId, targetChar.dynastyId);
+    const raw = 62 + (oa.diplomacy - 8) * 3 + Math.round(op * 0.15);
+    return Math.max(25, Math.min(95, raw));
+  }
+  // Assassinate: owner Intrigue vs target Intrigue
+  const raw = 48 + (oa.intrigue - ta.intrigue) * 6;
+  return Math.max(12, Math.min(92, raw));
+}
+
+export function startScheme(
+  prev: HexMapData,
+  type: SchemeType,
+  ownerDynastyId: string,
+  targetCharId: string,
+): { ok: true; nextMap: HexMapData; message: string } | { ok: false; error: string } {
+  const ownerChar = findRulerForDynasty(prev, ownerDynastyId);
+  const targetChar = prev.characters[targetCharId];
+  if (!ownerChar) return { ok: false, error: 'No living ruler to lead the scheme.' };
+  if (!targetChar || !targetChar.alive) return { ok: false, error: 'Target must be alive.' };
+  if (targetChar.dynastyId === ownerDynastyId) {
+    return { ok: false, error: 'Choose a target from a foreign dynasty.' };
+  }
+
+  const already = prev.schemes.some(
+    (s) => s.ownerDynastyId === ownerDynastyId && s.type === type,
+  );
+  if (already) {
+    return {
+      ok: false,
+      error: `Already running a ${type} scheme. Cancel it first to start another.`,
+    };
+  }
+
+  const map = cloneMap(prev);
+  const chance = computeSchemeChance(map, type, ownerChar, targetChar);
+  const scheme: Scheme = {
+    id: `sch_${type}_${map.settings.currentYear}_${Math.floor(Math.random() * 99999)}`,
+    type,
+    ownerDynastyId,
+    ownerCharId: ownerChar.id,
+    targetCharId: targetChar.id,
+    targetDynastyId: targetChar.dynastyId,
+    progress: 0,
+    successChance: chance,
+    startedYear: map.settings.currentYear,
+  };
+  map.schemes.push(scheme);
+
+  const entry: ChronicleEntry = {
+    id: `sch_start_${map.settings.currentYear}_${Math.floor(Math.random() * 99999)}`,
+    year: map.settings.currentYear,
+    category: 'diplomacy',
+    dynastyId: ownerDynastyId,
+    characterId: targetChar.id,
+    title: type === 'sway' ? `Sway Scheme Begun: ${targetChar.name}` : `Plot Begun: Assassinate ${targetChar.name}`,
+    detail: `${ownerChar.name} initiated a ${type} scheme (${chance}% estimated success).`,
+  };
+  map.chronicle = [entry, ...map.chronicle].slice(0, 400);
+
+  return {
+    ok: true,
+    nextMap: map,
+    message: `Started ${type === 'sway' ? 'Sway' : 'Assassinate'} scheme on ${targetChar.name} (${chance}%).`,
+  };
+}
+
+export function cancelScheme(prev: HexMapData, schemeId: string): HexMapData {
+  const map = cloneMap(prev);
+  map.schemes = map.schemes.filter((s) => s.id !== schemeId);
   return map;
 }

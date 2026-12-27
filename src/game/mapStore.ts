@@ -237,6 +237,7 @@ export function cloneMap(map: HexMapData): HexMapData {
     alliances: map.alliances.map((a) => ({ ...a })),
     claims: map.claims.map((c) => ({ ...c })),
     opinions: { ...map.opinions },
+    schemes: (map.schemes ?? []).map((s) => ({ ...s })),
     yearsSinceEvent: map.yearsSinceEvent ?? 0,
   };
 }
@@ -365,6 +366,7 @@ export function deserializeMap(
           parsed.opinions && typeof parsed.opinions === 'object'
             ? parsed.opinions
             : seedInitialOpinions(Object.keys(normalizedDynasties)),
+        schemes: Array.isArray(parsed.schemes) ? parsed.schemes : [],
         yearsSinceEvent: typeof parsed.yearsSinceEvent === 'number' ? parsed.yearsSinceEvent : 0,
       },
     };

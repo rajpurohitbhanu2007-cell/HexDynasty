@@ -3,12 +3,16 @@ import {
   CLAIM_GOLD_COST,
   CLAIM_PRESTIGE_COST,
   computeMarriageAcceptance,
+  computeSchemeChance,
+  findRulerForDynasty,
   getAlliesForDynasty,
   getOpinion,
+  isMarriageEligible,
   previewWarPower,
 } from '../game/diplomacy';
 import { TERRAIN_MAP } from '../game/catalog';
-import type { HexKey, HexMapData } from '../game/types';
+import { HeraldicCrest } from './HeraldicCrest';
+import type { HexKey, HexMapData, SchemeType } from '../game/types';
 
 interface DiplomacyPanelProps {
   map: HexMapData;
@@ -17,6 +21,8 @@ interface DiplomacyPanelProps {
   onArrangeMarriage: (charAId: string, charBId: string) => void;
   onFabricateClaim: (claimantDynastyId: string, hexKey: HexKey) => void;
   onDeclareWar: (claimId: string) => void;
+  onStartScheme: (type: SchemeType, ownerDynastyId: string, targetCharId: string) => void;
+  onCancelScheme: (schemeId: string) => void;
   onFocusHex: (key: HexKey) => void;
   onOpenCharacter: (charId: string) => void;
 }
@@ -28,6 +34,8 @@ export function DiplomacyPanel({
   onArrangeMarriage,
   onFabricateClaim,
   onDeclareWar,
+  onStartScheme,
+  onCancelScheme,
   onFocusHex,
   onOpenCharacter,
 }: DiplomacyPanelProps) {
@@ -47,16 +55,43 @@ export function DiplomacyPanel({
   const myCandidates = useMemo(() => {
     if (!activeDyn) return [];
     return Object.values(map.characters)
-      .filter((c) => c.dynastyId === activeDyn.id && c.alive && c.age >= 16)
-      .sort((a, b) => a.spouseIds.length - b.spouseIds.length || a.age - b.age);
-  }, [map.characters, activeDyn]);
+      .filter((c) => c.dynastyId === activeDyn.id && isMarriageEligible(map, c))
+      .sort((a, b) => a.age - b.age);
+  }, [map, activeDyn]);
 
   const theirCandidates = useMemo(() => {
     if (!safeTargetId) return [];
     return Object.values(map.characters)
-      .filter((c) => c.dynastyId === safeTargetId && c.alive && c.age >= 16)
-      .sort((a, b) => a.spouseIds.length - b.spouseIds.length || a.age - b.age);
+      .filter((c) => c.dynastyId === safeTargetId && isMarriageEligible(map, c))
+      .sort((a, b) => a.age - b.age);
+  }, [map, safeTargetId]);
+
+  const schemeTargets = useMemo(() => {
+    if (!safeTargetId) return [];
+    return Object.values(map.characters)
+      .filter((c) => c.dynastyId === safeTargetId && c.alive)
+      .sort((a, b) => Number(Boolean(b.primaryTitleId)) - Number(Boolean(a.primaryTitleId)));
   }, [map.characters, safeTargetId]);
+
+  const [schemeTargetId, setSchemeTargetId] = useState<string>('');
+  const effectiveSchemeTargetId =
+    (schemeTargetId && schemeTargets.some((c) => c.id === schemeTargetId)
+      ? schemeTargetId
+      : schemeTargets[0]?.id) ?? '';
+  const activeRuler = activeDyn ? findRulerForDynasty(map, activeDyn.id) : null;
+  const schemeTargetChar = map.characters[effectiveSchemeTargetId] ?? null;
+  const swayChance =
+    activeRuler && schemeTargetChar
+      ? computeSchemeChance(map, 'sway', activeRuler, schemeTargetChar)
+      : 0;
+  const killChance =
+    activeRuler && schemeTargetChar
+      ? computeSchemeChance(map, 'assassinate', activeRuler, schemeTargetChar)
+      : 0;
+  const mySchemes = useMemo(
+    () => (activeDyn ? (map.schemes ?? []).filter((s) => s.ownerDynastyId === activeDyn.id) : []),
+    [map.schemes, activeDyn],
+  );
 
   const [charAId, setCharAId] = useState<string>('');
   const [charBId, setCharBId] = useState<string>('');
@@ -114,7 +149,13 @@ export function DiplomacyPanel({
                 className={`brush-card ${d.id === activeDyn.id ? 'active' : ''}`}
                 onClick={() => onSelectDynasty(d.id)}
               >
-                <span className="swatch" style={{ background: d.color, borderColor: d.borderColor }} />
+                <HeraldicCrest
+                  dynastyId={d.id}
+                  color={d.color}
+                  borderColor={d.borderColor}
+                  size={24}
+                  title={d.name}
+                />
                 <div>
                   <div className="brush-title">Dynasty {d.name}</div>
                   <div className="brush-meta">
@@ -139,7 +180,13 @@ export function DiplomacyPanel({
               {allies.map((a) => (
                 <div key={a.id} className="house-card" style={{ borderColor: a.borderColor }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                    <span className="swatch" style={{ background: a.color, borderColor: a.borderColor }} />
+                    <HeraldicCrest
+                      dynastyId={a.id}
+                      color={a.color}
+                      borderColor={a.borderColor}
+                      size={20}
+                      title={a.name}
+                    />
                     <strong style={{ fontSize: 12 }}>Allied: {a.name}</strong>
                   </div>
                   <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 3 }}>
@@ -179,7 +226,13 @@ export function DiplomacyPanel({
                     className={`brush-card ${safeTargetId === d.id ? 'active' : ''}`}
                     onClick={() => setTargetDynId(d.id)}
                   >
-                    <span className="swatch" style={{ background: d.color, borderColor: d.borderColor }} />
+                    <HeraldicCrest
+                      dynastyId={d.id}
+                      color={d.color}
+                      borderColor={d.borderColor}
+                      size={24}
+                      title={d.name}
+                    />
                     <div style={{ flex: 1 }}>
                       <div className="brush-title" style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <span>Dynasty {d.name}</span>
@@ -209,31 +262,47 @@ export function DiplomacyPanel({
             {safeTargetId && map.dynasties[safeTargetId] ? (
               <>
                 <div className="field">
-                  <div className="field-label">From {activeDyn.name}</div>
+                  <div className="field-label">
+                    <span>From {activeDyn.name}</span>
+                    <span>{myCandidates.length} eligible</span>
+                  </div>
                   <select
                     className="select"
                     value={effectiveCharA}
+                    disabled={myCandidates.length === 0}
                     onChange={(e) => setCharAId(e.target.value)}
                   >
-                    {myCandidates.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} (Age {c.age}{c.spouseIds.length ? ', Married' : ''})
-                      </option>
-                    ))}
+                    {myCandidates.length === 0 ? (
+                      <option value="">No unmarried adults (16+)</option>
+                    ) : (
+                      myCandidates.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} (Age {c.age})
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
                 <div className="field">
-                  <div className="field-label">From {map.dynasties[safeTargetId].name}</div>
+                  <div className="field-label">
+                    <span>From {map.dynasties[safeTargetId].name}</span>
+                    <span>{theirCandidates.length} eligible</span>
+                  </div>
                   <select
                     className="select"
                     value={effectiveCharB}
+                    disabled={theirCandidates.length === 0}
                     onChange={(e) => setCharBId(e.target.value)}
                   >
-                    {theirCandidates.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} (Age {c.age}{c.spouseIds.length ? ', Married' : ''})
-                      </option>
-                    ))}
+                    {theirCandidates.length === 0 ? (
+                      <option value="">No unmarried adults (16+)</option>
+                    ) : (
+                      theirCandidates.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} (Age {c.age})
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
 
@@ -284,6 +353,92 @@ export function DiplomacyPanel({
             ) : (
               <div className="empty-state">Select a target dynasty.</div>
             )}
+          </div>
+
+          {/* Intrigue & Schemes Panel */}
+          <div className="diplo-card" style={{ gridColumn: '1 / -1' }}>
+            <div className="section-label">
+              <span>Intrigue &amp; Schemes (Progresses Each Year Tick)</span>
+              <span>Active: {mySchemes.length}</span>
+            </div>
+            <div className="grid-2" style={{ gap: 12 }}>
+              <div>
+                <div className="field">
+                  <div className="field-label">Target in {map.dynasties[safeTargetId]?.name ?? 'Foreign Court'}</div>
+                  <select
+                    className="select"
+                    value={effectiveSchemeTargetId}
+                    disabled={schemeTargets.length === 0}
+                    onChange={(e) => setSchemeTargetId(e.target.value)}
+                  >
+                    {schemeTargets.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} (Age {c.age} · Int {c.attributes.intrigue} · Dip {c.attributes.diplomacy})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                  <button
+                    className="btn"
+                    style={{ flex: 1, justifyContent: 'center', borderColor: '#68d391', color: '#b9f5ce' }}
+                    disabled={!effectiveSchemeTargetId}
+                    onClick={() => onStartScheme('sway', activeDyn.id, effectiveSchemeTargetId)}
+                  >
+                    Start Sway ({swayChance}%)
+                  </button>
+                  <button
+                    className="btn"
+                    style={{
+                      flex: 1,
+                      justifyContent: 'center',
+                      background: 'rgba(155, 77, 198, 0.2)',
+                      borderColor: '#b48ef2',
+                      color: '#e5d4ff',
+                    }}
+                    disabled={!effectiveSchemeTargetId}
+                    onClick={() => onStartScheme('assassinate', activeDyn.id, effectiveSchemeTargetId)}
+                  >
+                    Assassinate ({killChance}%)
+                  </button>
+                </div>
+              </div>
+              <div className="brush-list">
+                {mySchemes.length === 0 ? (
+                  <div style={{ fontSize: 11, color: 'var(--text-dim)', padding: '6px 0' }}>
+                    No active schemes. Sway boosts opinion; Assassinate pits Intrigue vs target Intrigue.
+                  </div>
+                ) : (
+                  mySchemes.map((sch) => {
+                    const target = map.characters[sch.targetCharId];
+                    return (
+                      <div key={sch.id} className="house-card">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <strong style={{ fontSize: 11.5, color: sch.type === 'sway' ? '#68d391' : '#c8a2f2' }}>
+                            {sch.type === 'sway' ? 'Sway' : 'Assassinate'}: {target?.name ?? '—'}
+                          </strong>
+                          <button className="btn btn-sm" onClick={() => onCancelScheme(sch.id)}>
+                            Cancel
+                          </button>
+                        </div>
+                        <div className="accept-bar">
+                          <div
+                            className="accept-fill"
+                            style={{
+                              width: `${sch.progress}%`,
+                              background: sch.type === 'sway' ? '#68d391' : '#b48ef2',
+                            }}
+                          />
+                        </div>
+                        <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 4 }}>
+                          Progress {sch.progress}% · Odds {sch.successChance}% · Started {sch.startedYear}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
           </div>
 
           {/* Fabricate Claim */}

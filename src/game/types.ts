@@ -309,6 +309,22 @@ export interface MapSettings {
   currentYear: number;
 }
 
+export type SchemeType = 'sway' | 'assassinate';
+
+export interface Scheme {
+  id: string;
+  type: SchemeType;
+  ownerDynastyId: string;
+  ownerCharId: string;
+  targetCharId: string;
+  targetDynastyId: string;
+  /** 0-100 progress toward resolution */
+  progress: number;
+  /** Estimated success odds (0-95) based on Diplomacy or Intrigue delta */
+  successChance: number;
+  startedYear: number;
+}
+
 export interface HexMapData {
   settings: MapSettings;
   tiles: Record<HexKey, HexTile>;
@@ -322,6 +338,8 @@ export interface HexMapData {
   claims: HexClaim[];
   /** Opinion score (-100..100) keyed by "dynA|dynB" (sorted) */
   opinions: Record<string, number>;
+  /** Active Sway / Assassinate intrigue schemes */
+  schemes: Scheme[];
   /** Years since the last interactive choice event */
   yearsSinceEvent: number;
 }

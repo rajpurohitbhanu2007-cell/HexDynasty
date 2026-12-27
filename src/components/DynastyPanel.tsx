@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { getAlliesForDynasty } from '../game/diplomacy';
+import { HeraldicCrest } from './HeraldicCrest';
 import {
   TIER_COLORS,
   TIER_LABELS,
@@ -142,7 +143,13 @@ export function DynastyPanel({
                 className={`brush-card ${d.id === dynasty.id ? 'active' : ''}`}
                 onClick={() => onSelectDynasty(d.id)}
               >
-                <span className="swatch" style={{ background: d.color, borderColor: d.borderColor }} />
+                <HeraldicCrest
+                  dynastyId={d.id}
+                  color={d.color}
+                  borderColor={d.borderColor}
+                  size={24}
+                  title={d.name}
+                />
                 <div style={{ minWidth: 0 }}>
                   <div className="brush-title">Dynasty {d.name}</div>
                   <div className="brush-meta">
@@ -247,12 +254,13 @@ export function DynastyPanel({
       <section className="tree-stage">
         <div className="dynasty-banner" style={{ borderColor: dynasty.borderColor }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              className="dynasty-shield"
-              style={{ background: dynasty.color, borderColor: dynasty.borderColor }}
-            >
-              {dynasty.name.slice(0, 1)}
-            </div>
+            <HeraldicCrest
+              dynastyId={dynasty.id}
+              color={dynasty.color}
+              borderColor={dynasty.borderColor}
+              size={44}
+              title={`Dynasty ${dynasty.name}`}
+            />
             <div>
               <div style={{ fontFamily: 'var(--font-serif)', fontSize: 18, fontWeight: 700, color: 'var(--gold-bright)' }}>
                 Dynasty {dynasty.name}
@@ -349,15 +357,13 @@ export function DynastyPanel({
           <>
             <div className="dock-section">
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                <div
-                  className="char-portrait"
-                  style={{
-                    background: `linear-gradient(135deg, ${charHouse?.color ?? dynasty.color}, #18202b)`,
-                    borderColor: selectedChar.alive ? dynasty.borderColor : '#66707c',
-                  }}
-                >
-                  {selectedChar.name.slice(0, 1)}
-                </div>
+                <HeraldicCrest
+                  dynastyId={charHouse?.dynastyId ?? dynasty.id}
+                  color={charHouse?.color ?? dynasty.color}
+                  borderColor={selectedChar.alive ? dynasty.borderColor : '#66707c'}
+                  size={44}
+                  title={charHouse?.name ?? dynasty.name}
+                />
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontFamily: 'var(--font-serif)', fontSize: 15, fontWeight: 700, color: 'var(--gold-bright)' }}>
                     {selectedChar.name}
