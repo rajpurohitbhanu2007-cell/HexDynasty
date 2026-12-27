@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DynastyPanel } from './components/DynastyPanel';
 import { HexCanvas } from './components/HexCanvas';
 import { TileInspector } from './components/TileInspector';
 import { ToolPalette } from './components/ToolPalette';
 import { TopBar } from './components/TopBar';
 import { TERRAIN_MAP } from './game/catalog';
+import { pickHeirId, syncHeldHexKeys } from './game/dynastyData';
 import {
   HEX_SIZE,
   axialToPixel,
@@ -21,7 +23,9 @@ import {
 } from './game/mapStore';
 import type {
   CameraState,
+  Character,
   EditorTool,
+  Gender,
   HexKey,
   HexMapData,
   HexTile,
@@ -82,6 +86,19 @@ export default function App() {
   });
 
   const [camera, setCamera] = useState<CameraState>(() => computeMapCenter(map));
+  const [viewMode, setViewMode] = useState<'map' | 'dynasty'>('map');
+  const [selectedDynastyId, setSelectedDynastyId] = useState<string>(
+    () => Object.keys(map.dynasties)[0] ?? '',
+  );
+  const [selectedCharId, setSelectedCharId] = useState<string | null>(() => {
+    const firstDyn = Object.values(map.dynasties)[0];
+    if (!firstDyn) return null;
+    return (
+      Object.values(map.characters).find((c) => c.dynastyId === firstDyn.id && c.alive && c.primaryTitleId)?.id ??
+      Object.values(map.characters).find((c) => c.dynastyId === firstDyn.id)?.id ??
+      null
+    );
+  });
   const [selectedKey, setSelectedKey] = useState<HexKey | null>(null);
   const [hoverKey, setHoverKey] = useState<HexKey | null>(null);
   const [hoverEdge, setHoverEdge] = useState<number | null>(null);
@@ -279,7 +296,38 @@ export default function App() {
           }
         }
 
-        return changed ? { ...prev, tiles: nextTiles } : prev;
+        if (!changed) return prev;
+
+        if (paintLayer === 'owner') {
+          const nextTitles = { ...prev.titles };
+          for (const [tid, title] of Object.entries(nextTitles)) {
+            const ownerForTitle = prev.owners.find((o) => o.primaryTitleId === tid);
+            if (!ownerForTitle) continue;
+            const heldKeys = Object.values(nextTiles)
+              .filter((t) => t.ownerId === ownerForTitle.id)
+              .map((t) => t.key);
+            nextTitles[tid] = { ...title, hexKeys: heldKeys };
+          }
+          // Also keep county titles under those owners aligned if painted
+          for (const [tid, title] of Object.entries(nextTitles)) {
+            if (title.tier !== 'county') continue;
+            const parent = title.parentTitleId ? nextTitles[title.parentTitleId] : null;
+            const grand = parent?.parentTitleId ? nextTitles[parent.parentTitleId] : null;
+            const ownerForRealm = prev.owners.find(
+              (o) => o.primaryTitleId === grand?.id || o.primaryTitleId === parent?.id,
+            );
+            if (!ownerForRealm) continue;
+            nextTitles[tid] = {
+              ...title,
+              hexKeys: Object.values(nextTiles)
+                .filter((t) => t.ownerId === ownerForRealm.id)
+                .map((t) => t.key),
+            };
+          }
+          return syncHeldHexKeys({ ...prev, tiles: nextTiles, titles: nextTitles });
+        }
+
+        return { ...prev, tiles: nextTiles };
       });
     },
     [brushRadius, paintLayer, selectedTerrain, selectedResource, selectedStructure, selectedOwnerId],
@@ -375,17 +423,261 @@ export default function App() {
     });
   }, []);
 
+  const syncOwnerTitles = useCallback(
+    (prev: HexMapData, nextTiles: Record<HexKey, HexTile>): HexMapData => {
+      const nextTitles = { ...prev.titles };
+      const allNextTiles = Object.values(nextTiles);
+      for (const [tid, title] of Object.entries(nextTitles)) {
+        const ownerForTitle = prev.owners.find((o) => o.primaryTitleId === tid);
+        if (!ownerForTitle) continue;
+        nextTitles[tid] = {
+          ...title,
+          hexKeys: allNextTiles.filter((t) => t.ownerId === ownerForTitle.id).map((t) => t.key),
+        };
+      }
+      for (const [tid, title] of Object.entries(nextTitles)) {
+        if (title.tier !== 'county') continue;
+        const parent = title.parentTitleId ? nextTitles[title.parentTitleId] : null;
+        const grand = parent?.parentTitleId ? nextTitles[parent.parentTitleId] : null;
+        const ownerForRealm = prev.owners.find(
+          (o) => o.primaryTitleId === grand?.id || o.primaryTitleId === parent?.id,
+        );
+        if (!ownerForRealm) continue;
+        nextTitles[tid] = {
+          ...title,
+          hexKeys: allNextTiles.filter((t) => t.ownerId === ownerForRealm.id).map((t) => t.key),
+        };
+      }
+      return syncHeldHexKeys({ ...prev, tiles: nextTiles, titles: nextTitles });
+    },
+    [],
+  );
+
   const handleUpdateTile = useCallback(
     (key: HexKey, patch: Partial<HexTile>) => {
       pushSnapshot();
       setMap((prev) => {
         const tile = prev.tiles[key];
         if (!tile) return prev;
+        const nextTiles = {
+          ...prev.tiles,
+          [key]: { ...tile, ...patch },
+        };
+        if ('ownerId' in patch) {
+          return syncOwnerTitles(prev, nextTiles);
+        }
+        return { ...prev, tiles: nextTiles };
+      });
+    },
+    [pushSnapshot, syncOwnerTitles],
+  );
+
+  const handleOpenCharacter = useCallback((charId: string) => {
+    const char = mapRef.current.characters[charId];
+    if (!char) return;
+    setSelectedDynastyId(char.dynastyId);
+    setSelectedCharId(char.id);
+    setViewMode('dynasty');
+  }, []);
+
+  const handleFocusHex = useCallback((key: HexKey) => {
+    const tile = mapRef.current.tiles[key];
+    if (!tile) return;
+    const p = axialToPixel(tile.q, tile.r, HEX_SIZE);
+    setSelectedKey(key);
+    setCamera({ x: p.x, y: p.y, zoom: 1.15 });
+    setViewMode('map');
+  }, []);
+
+  const handleFocusHexGroup = useCallback((keys: HexKey[]) => {
+    const tiles = keys.map((k) => mapRef.current.tiles[k]).filter((t): t is HexTile => Boolean(t));
+    if (tiles.length === 0) return;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const t of tiles) {
+      const p = axialToPixel(t.q, t.r, HEX_SIZE);
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const spanX = maxX - minX + HEX_SIZE * 5;
+    const spanY = maxY - minY + HEX_SIZE * 5;
+    const zoom = Math.min(1.4, Math.max(0.55, Math.min(820 / spanX, 540 / spanY)));
+    setSelectedKey(tiles[0].key);
+    setCamera({ x: (minX + maxX) / 2, y: (minY + maxY) / 2, zoom });
+    setViewMode('map');
+  }, []);
+
+  const handleToggleAlive = useCallback(
+    (charId: string) => {
+      pushSnapshot();
+      setMap((prev) => {
+        const char = prev.characters[charId];
+        if (!char) return prev;
+        const nextAlive = !char.alive;
+        const nextChars = {
+          ...prev.characters,
+          [charId]: {
+            ...char,
+            alive: nextAlive,
+            deathYear: nextAlive ? null : prev.settings.currentYear,
+          },
+        };
+        const nextTitles = { ...prev.titles };
+
+        // On death, run simple heir preview transfer so title & land stay visibly connected
+        if (!nextAlive) {
+          for (const [tid, title] of Object.entries(nextTitles)) {
+            if (title.holderId === charId) {
+              const successorId =
+                (title.heirId && nextChars[title.heirId]?.alive ? title.heirId : null) ??
+                pickHeirId(nextChars[charId], nextChars);
+              if (successorId && nextChars[successorId]) {
+                nextTitles[tid] = {
+                  ...title,
+                  holderId: successorId,
+                  heirId: pickHeirId(nextChars[successorId], nextChars),
+                };
+                if (!nextChars[successorId].primaryTitleId) {
+                  nextChars[successorId] = {
+                    ...nextChars[successorId],
+                    primaryTitleId: tid,
+                  };
+                }
+              }
+            }
+          }
+        }
+
+        return syncHeldHexKeys({ ...prev, characters: nextChars, titles: nextTitles });
+      });
+    },
+    [pushSnapshot],
+  );
+
+  const handleAddChild = useCallback(
+    (parentId: string, name: string, gender: Gender) => {
+      pushSnapshot();
+      setMap((prev) => {
+        const parent = prev.characters[parentId];
+        if (!parent) return prev;
+        const id = `chr_${Date.now()}_${Math.floor(Math.random() * 999)}`;
+        const spouseId = parent.spouseIds[0] ?? null;
+        const fatherId = parent.gender === 'male' ? parent.id : spouseId;
+        const motherId = parent.gender === 'female' ? parent.id : spouseId;
+
+        const child: Character = {
+          id,
+          name,
+          age: 0,
+          birthYear: prev.settings.currentYear,
+          deathYear: null,
+          gender,
+          alive: true,
+          dynastyId: parent.dynastyId,
+          houseId: parent.houseId,
+          fatherId,
+          motherId,
+          spouseIds: [],
+          childIds: [],
+          attributes: { martial: 5, stewardship: 5, intrigue: 5, diplomacy: 5, learning: 5 },
+          traitIds: [],
+          primaryTitleId: null,
+          heldHexKeys: [],
+          prestige: 10,
+          piety: 5,
+          notes: `Born in ${prev.settings.currentYear}.`,
+        };
+
+        const nextChars: Record<string, Character> = {
+          ...prev.characters,
+          [id]: child,
+          [parent.id]: { ...parent, childIds: [...parent.childIds, id] },
+        };
+        if (spouseId && nextChars[spouseId]) {
+          nextChars[spouseId] = {
+            ...nextChars[spouseId],
+            childIds: [...nextChars[spouseId].childIds, id],
+          };
+        }
+
+        const nextTitles = { ...prev.titles };
+        for (const [tid, t] of Object.entries(nextTitles)) {
+          if (t.holderId === parent.id && !t.heirId) {
+            nextTitles[tid] = { ...t, heirId: id };
+          }
+        }
+
+        return { ...prev, characters: nextChars, titles: nextTitles };
+      });
+      showToast(`Added child ${name}`);
+    },
+    [pushSnapshot, showToast],
+  );
+
+  const handleAddSpouse = useCallback(
+    (charId: string, name: string, gender: Gender) => {
+      pushSnapshot();
+      setMap((prev) => {
+        const char = prev.characters[charId];
+        if (!char) return prev;
+        const id = `chr_${Date.now()}_${Math.floor(Math.random() * 999)}`;
+        const age = Math.max(18, char.age - 2);
+        const spouse: Character = {
+          id,
+          name,
+          age,
+          birthYear: prev.settings.currentYear - age,
+          deathYear: null,
+          gender,
+          alive: true,
+          dynastyId: char.dynastyId,
+          houseId: char.houseId,
+          fatherId: null,
+          motherId: null,
+          spouseIds: [char.id],
+          childIds: [],
+          attributes: { martial: 9, stewardship: 11, intrigue: 10, diplomacy: 12, learning: 10 },
+          traitIds: ['gregarious'],
+          primaryTitleId: null,
+          heldHexKeys: [],
+          prestige: 60,
+          piety: 40,
+          notes: `Married to ${char.name}.`,
+        };
+
         return {
           ...prev,
-          tiles: {
-            ...prev.tiles,
-            [key]: { ...tile, ...patch },
+          characters: {
+            ...prev.characters,
+            [id]: spouse,
+            [char.id]: { ...char, spouseIds: [...char.spouseIds, id] },
+          },
+        };
+      });
+      showToast(`Married ${name}`);
+    },
+    [pushSnapshot, showToast],
+  );
+
+  const handleToggleTrait = useCallback(
+    (charId: string, traitId: string) => {
+      pushSnapshot();
+      setMap((prev) => {
+        const char = prev.characters[charId];
+        if (!char) return prev;
+        const has = char.traitIds.includes(traitId);
+        const nextTraits = has
+          ? char.traitIds.filter((t) => t !== traitId)
+          : [...char.traitIds, traitId];
+        return {
+          ...prev,
+          characters: {
+            ...prev.characters,
+            [charId]: { ...char, traitIds: nextTraits },
           },
         };
       });
@@ -406,6 +698,8 @@ export default function App() {
     pushSnapshot();
     setMap(generated);
     setSelectedKey(null);
+    setSelectedDynastyId(Object.keys(generated.dynasties)[0] ?? '');
+    setSelectedCharId(Object.values(generated.characters).find((c) => c.alive && c.primaryTitleId)?.id ?? null);
     setCamera(computeMapCenter(generated));
     setNewMapModalOpen(false);
     showToast(`Generated ${dims.w}×${dims.h} realm (seed ${seed})`);
@@ -432,6 +726,12 @@ export default function App() {
     pushSnapshot();
     setMap(res.data);
     setSelectedKey(null);
+    setSelectedDynastyId(Object.keys(res.data.dynasties)[0] ?? '');
+    setSelectedCharId(
+      Object.values(res.data.characters).find((c) => c.alive && c.primaryTitleId)?.id ??
+        Object.keys(res.data.characters)[0] ??
+        null,
+    );
     setCamera(computeMapCenter(res.data));
     showToast(`Imported ${Object.keys(res.data.tiles).length} hexes`);
   };
@@ -442,6 +742,8 @@ export default function App() {
   return (
     <div className="app-shell">
       <TopBar
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
         activeTool={activeTool}
         onToolChange={setActiveTool}
         overlays={overlays}
@@ -459,63 +761,90 @@ export default function App() {
         onImportJson={handleImportJson}
       />
 
-      <main className="workspace">
-        <ToolPalette
-          paintLayer={paintLayer}
-          onPaintLayerChange={setPaintLayer}
-          selectedTerrain={selectedTerrain}
-          onTerrainChange={setSelectedTerrain}
-          selectedResource={selectedResource}
-          onResourceChange={setSelectedResource}
-          selectedStructure={selectedStructure}
-          onStructureChange={setSelectedStructure}
-          selectedOwnerId={selectedOwnerId}
-          onOwnerChange={setSelectedOwnerId}
-          owners={map.owners}
-          brushRadius={brushRadius}
-          onBrushRadiusChange={setBrushRadius}
-          onEnsurePaintTool={() => {
-            if (activeTool === 'select' || activeTool === 'eyedropper' || activeTool === 'river') {
-              setActiveTool('paint');
-            }
-          }}
-        />
-
-        <div style={{ position: 'relative', minWidth: 0, minHeight: 0 }}>
-          <HexCanvas
-            map={map}
-            camera={camera}
-            onCameraChange={setCamera}
-            overlays={overlays}
-            selectedKey={selectedKey}
-            hoverKey={hoverKey}
-            hoverEdge={hoverEdge}
-            onHoverChange={(k, edge) => {
-              setHoverKey(k);
-              setHoverEdge(edge);
-            }}
-            activeTool={activeTool}
+      {viewMode === 'map' ? (
+        <main className="workspace">
+          <ToolPalette
+            paintLayer={paintLayer}
+            onPaintLayerChange={setPaintLayer}
+            selectedTerrain={selectedTerrain}
+            onTerrainChange={setSelectedTerrain}
+            selectedResource={selectedResource}
+            onResourceChange={setSelectedResource}
+            selectedStructure={selectedStructure}
+            onStructureChange={setSelectedStructure}
+            selectedOwnerId={selectedOwnerId}
+            onOwnerChange={setSelectedOwnerId}
+            owners={map.owners}
             brushRadius={brushRadius}
-            onTileSelect={setSelectedKey}
-            onStrokeStart={pushSnapshot}
-            onPaintAt={applyPaintAt}
-            onEraseAt={applyEraseAt}
-            onEyedropAt={handleEyedropAt}
-            onToggleRiverEdge={handleToggleRiverEdge}
+            onBrushRadiusChange={setBrushRadius}
+            onEnsurePaintTool={() => {
+              if (activeTool === 'select' || activeTool === 'eyedropper' || activeTool === 'river') {
+                setActiveTool('paint');
+              }
+            }}
+          />
+
+          <div style={{ position: 'relative', minWidth: 0, minHeight: 0 }}>
+            <HexCanvas
+              map={map}
+              camera={camera}
+              onCameraChange={setCamera}
+              overlays={overlays}
+              selectedKey={selectedKey}
+              hoverKey={hoverKey}
+              hoverEdge={hoverEdge}
+              onHoverChange={(k, edge) => {
+                setHoverKey(k);
+                setHoverEdge(edge);
+              }}
+              activeTool={activeTool}
+              brushRadius={brushRadius}
+              onTileSelect={setSelectedKey}
+              onStrokeStart={pushSnapshot}
+              onPaintAt={applyPaintAt}
+              onEraseAt={applyEraseAt}
+              onEyedropAt={handleEyedropAt}
+              onToggleRiverEdge={handleToggleRiverEdge}
+            />
+            {toast && <div className="toast">{toast}</div>}
+          </div>
+
+          <TileInspector
+            map={map}
+            selectedKey={selectedKey}
+            onUpdateTile={handleUpdateTile}
+            onToggleRiverEdge={(key, edge) => {
+              pushSnapshot();
+              handleToggleRiverEdge(key, edge);
+            }}
+            onOpenCharacter={handleOpenCharacter}
+          />
+        </main>
+      ) : (
+        <main style={{ position: 'relative', display: 'grid', minHeight: 0, overflow: 'hidden' }}>
+          <DynastyPanel
+            map={map}
+            selectedDynastyId={selectedDynastyId}
+            selectedCharId={selectedCharId}
+            onSelectDynasty={(id) => {
+              setSelectedDynastyId(id);
+              const firstLiving = Object.values(map.characters).find(
+                (c) => c.dynastyId === id && c.alive && c.primaryTitleId,
+              );
+              setSelectedCharId(firstLiving?.id ?? Object.values(map.characters).find((c) => c.dynastyId === id)?.id ?? null);
+            }}
+            onSelectChar={setSelectedCharId}
+            onFocusHex={handleFocusHex}
+            onFocusOwner={handleFocusHexGroup}
+            onToggleAlive={handleToggleAlive}
+            onAddChild={handleAddChild}
+            onAddSpouse={handleAddSpouse}
+            onToggleTrait={handleToggleTrait}
+            onCloseToMap={() => setViewMode('map')}
           />
           {toast && <div className="toast">{toast}</div>}
-        </div>
-
-        <TileInspector
-          map={map}
-          selectedKey={selectedKey}
-          onUpdateTile={handleUpdateTile}
-          onToggleRiverEdge={(key, edge) => {
-            pushSnapshot();
-            handleToggleRiverEdge(key, edge);
-          }}
-        />
-      </main>
+        </main>
+      )}
 
       <footer className="statusbar">
         <div className="statusbar-group">

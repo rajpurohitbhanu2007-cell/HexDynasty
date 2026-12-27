@@ -41,19 +41,133 @@ export type PaintLayer = 'terrain' | 'resource' | 'structure' | 'owner';
 
 export type EditorTool = 'select' | 'paint' | 'eyedropper' | 'erase' | 'river';
 
+export type GovernmentType = 'feudal' | 'clan' | 'republic' | 'tribal' | 'theocracy';
+
+export type TitleTier = 'barony' | 'county' | 'duchy' | 'kingdom' | 'empire';
+
+export type Gender = 'male' | 'female' | 'other';
+
 export type HexKey = string; // `${q},${r}`
 
 /**
- * Starter house/realm placeholder.
- * Will later be backed by full Dynasty, Character, Title, and Government records.
+ * Overarching bloodline / dynasty record.
+ */
+export interface Dynasty {
+  id: string;
+  name: string;
+  motto: string;
+  color: string;
+  borderColor: string;
+  founderName: string;
+  founderId: string | null;
+  foundedYear: number;
+  prestige: number;
+  renown: number;
+  governmentTag: GovernmentType;
+  legacies: string[];
+}
+
+/**
+ * Noble house (main branch or cadet branch) belonging to a Dynasty.
+ */
+export interface House {
+  id: string;
+  dynastyId: string;
+  name: string;
+  motto: string;
+  color: string;
+  borderColor: string;
+  founderId: string | null;
+  headId: string | null;
+  prestige: number;
+  isCadetBranch: boolean;
+}
+
+/**
+ * CK3-style character attributes that modify realm outputs.
+ */
+export interface CharacterAttributes {
+  /** Affects levies, army strength, defense */
+  martial: number;
+  /** Affects gold income, tax efficiency, domain limit */
+  stewardship: number;
+  /** Affects plot power, scheme defense, sabotage */
+  intrigue: number;
+  /** Affects alliances, vassal opinion, diplomacy */
+  diplomacy: number;
+  /** Affects piety, development, faith/culture spread */
+  learning: number;
+}
+
+export interface CharacterTrait {
+  id: string;
+  name: string;
+  category: 'personality' | 'congenital' | 'education' | 'status';
+  color: string;
+  modifiers: Partial<CharacterAttributes>;
+  summary: string;
+}
+
+/**
+ * Character entity with family graph links, CK3-style stats, and land ownership hooks.
+ */
+export interface Character {
+  id: string;
+  name: string;
+  age: number;
+  birthYear: number;
+  deathYear: number | null;
+  gender: Gender;
+  alive: boolean;
+  dynastyId: string;
+  houseId: string;
+  // Family graph links for tree rendering & succession
+  fatherId: string | null;
+  motherId: string | null;
+  spouseIds: string[];
+  childIds: string[];
+  // CK3-style active stats
+  attributes: CharacterAttributes;
+  traitIds: string[];
+  // Land & title hooks (authoritative hex sets live on Title records)
+  primaryTitleId: string | null;
+  heldHexKeys: HexKey[];
+  // Flavor metadata
+  prestige: number;
+  piety: number;
+  notes: string;
+}
+
+/**
+ * Realm Title connecting characters to groups of hexes in a de jure hierarchy.
+ */
+export interface Title {
+  id: string;
+  name: string;
+  tier: TitleTier;
+  holderId: string | null;
+  heirId: string | null;
+  parentTitleId: string | null;
+  /** Hex coordinates belonging to this title */
+  hexKeys: HexKey[];
+  color: string;
+  borderColor: string;
+}
+
+/**
+ * Starter house/realm owner entry used by the map paint brush & renderer.
+ * Synced with Dynasty/House/Title records in v0.2+.
  */
 export interface RealmOwner {
   id: string;
   name: string;
   color: string;
   borderColor: string;
-  governmentTag: 'feudal' | 'clan' | 'republic' | 'tribal' | 'theocracy';
+  governmentTag: GovernmentType;
   rulerPlaceholder: string;
+  dynastyId?: string;
+  houseId?: string;
+  primaryTitleId?: string;
 }
 
 export interface HexYields {
@@ -101,7 +215,7 @@ export interface HexTile {
   /** CK3-ready cultural & religious tags */
   culture: string;
   faith: string;
-  /** Optional future title hierarchy ID (e.g. county/duchy slug) */
+  /** References Title.id (county/barony/duchy slug) */
   titleId: string | null;
   /** Freeform designer notes */
   notes: string;
@@ -113,12 +227,17 @@ export interface MapSettings {
   seed: number;
   name: string;
   version: number;
+  currentYear: number;
 }
 
 export interface HexMapData {
   settings: MapSettings;
   tiles: Record<HexKey, HexTile>;
   owners: RealmOwner[];
+  dynasties: Record<string, Dynasty>;
+  houses: Record<string, House>;
+  characters: Record<string, Character>;
+  titles: Record<string, Title>;
 }
 
 export interface OverlayState {

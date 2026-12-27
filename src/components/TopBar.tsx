@@ -2,6 +2,8 @@ import { useRef } from 'react';
 import type { EditorTool, OverlayState } from '../game/types';
 
 interface TopBarProps {
+  viewMode: 'map' | 'dynasty';
+  onViewModeChange: (mode: 'map' | 'dynasty') => void;
   activeTool: EditorTool;
   onToolChange: (tool: EditorTool) => void;
   overlays: OverlayState;
@@ -36,6 +38,8 @@ const OVERLAY_ITEMS: { id: keyof OverlayState; label: string }[] = [
 ];
 
 export function TopBar({
+  viewMode,
+  onViewModeChange,
   activeTool,
   onToolChange,
   overlays,
@@ -60,45 +64,77 @@ export function TopBar({
           <path d="M8.5 16h7" strokeLinecap="round" />
         </svg>
         <span className="brand-title">HexDynasty</span>
-        <span className="brand-sub">v0.1 Editor</span>
+        <span className="brand-sub">v0.2</span>
       </div>
 
-      <div className="toolbar-group" aria-label="Editor tools">
-        {TOOL_ITEMS.map((t) => (
+      <div className="toolbar-group" aria-label="Workspace view">
+        <div className="view-switch">
           <button
-            key={t.id}
-            className={`btn ${activeTool === t.id ? 'active' : ''}`}
-            onClick={() => onToolChange(t.id)}
-            title={`${t.label} (${t.key})`}
+            className={viewMode === 'map' ? 'active' : ''}
+            onClick={() => onViewModeChange('map')}
           >
-            <span>{t.label}</span>
+            Map Editor
           </button>
-        ))}
-      </div>
-
-      <div className="toolbar-group" aria-label="History">
-        <button className="btn" onClick={onUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
-          Undo
-        </button>
-        <button className="btn" onClick={onRedo} disabled={!canRedo} title="Redo (Ctrl+Y)">
-          Redo
-        </button>
-        <button className="btn" onClick={onRecenter} title="Center camera (F)">
-          Center
-        </button>
-      </div>
-
-      <div className="toolbar-group" aria-label="Overlays">
-        {OVERLAY_ITEMS.map((ov) => (
           <button
-            key={ov.id}
-            className={`overlay-chip ${overlays[ov.id] ? 'active' : ''}`}
-            onClick={() => onToggleOverlay(ov.id)}
+            className={viewMode === 'dynasty' ? 'active' : ''}
+            onClick={() => onViewModeChange('dynasty')}
           >
-            {ov.label}
+            Dynasty &amp; Tree
           </button>
-        ))}
+        </div>
       </div>
+
+      {viewMode === 'map' && (
+        <>
+          <div className="toolbar-group" aria-label="Editor tools">
+            {TOOL_ITEMS.map((t) => (
+              <button
+                key={t.id}
+                className={`btn ${activeTool === t.id ? 'active' : ''}`}
+                onClick={() => onToolChange(t.id)}
+                title={`${t.label} (${t.key})`}
+              >
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="toolbar-group" aria-label="History">
+            <button className="btn" onClick={onUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
+              Undo
+            </button>
+            <button className="btn" onClick={onRedo} disabled={!canRedo} title="Redo (Ctrl+Y)">
+              Redo
+            </button>
+            <button className="btn" onClick={onRecenter} title="Center camera (F)">
+              Center
+            </button>
+          </div>
+
+          <div className="toolbar-group" aria-label="Overlays">
+            {OVERLAY_ITEMS.map((ov) => (
+              <button
+                key={ov.id}
+                className={`overlay-chip ${overlays[ov.id] ? 'active' : ''}`}
+                onClick={() => onToggleOverlay(ov.id)}
+              >
+                {ov.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {viewMode === 'dynasty' && (
+        <div className="toolbar-group" aria-label="History">
+          <button className="btn" onClick={onUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
+            Undo
+          </button>
+          <button className="btn" onClick={onRedo} disabled={!canRedo} title="Redo (Ctrl+Y)">
+            Redo
+          </button>
+        </div>
+      )}
 
       <div className="toolbar-group" aria-label="File actions">
         <button className="btn gold" onClick={onOpenNewMap}>

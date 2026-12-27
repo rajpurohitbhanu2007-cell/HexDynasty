@@ -1,6 +1,17 @@
 import { RESOURCE_MAP, STRUCTURE_MAP, TERRAIN_MAP, ZERO_YIELDS } from './catalog';
+import { seedDynasticData } from './dynastyData';
 import { getNeighborCoord, hexKey } from './hexMath';
-import type { HexKey, HexMapData, HexTile, HexYields, YieldBreakdown } from './types';
+import type {
+  Character,
+  Dynasty,
+  HexKey,
+  HexMapData,
+  HexTile,
+  HexYields,
+  House,
+  Title,
+  YieldBreakdown,
+} from './types';
 
 function addYields(a: HexYields, b: HexYields): HexYields {
   return {
@@ -20,7 +31,10 @@ export function computeTileYields(tile: HexTile, tiles: Record<HexKey, HexTile>)
 
   const base: HexYields = { ...terrainDef.baseYields };
   const resourceBonus: HexYields = { ...resourceDef.yields };
-  const structureBonus: HexYields = { ...structureDef.yields, defense: structureDef.yields.defense + tile.fortLevel };
+  const structureBonus: HexYields = {
+    ...structureDef.yields,
+    defense: structureDef.yields.defense + tile.fortLevel,
+  };
   const adjacencyBonus: HexYields = { ...ZERO_YIELDS };
   const developmentBonus: HexYields = { ...ZERO_YIELDS };
   const notes: string[] = [];
@@ -72,7 +86,9 @@ export function computeTileYields(tile: HexTile, tiles: Record<HexKey, HexTile>)
   }
 
   if (tile.structure === 'market') {
-    const hubs = neighbors.filter((n) => n.structure === 'city' || n.structure === 'port' || n.structure === 'village').length;
+    const hubs = neighbors.filter(
+      (n) => n.structure === 'city' || n.structure === 'port' || n.structure === 'village',
+    ).length;
     if (hubs > 0) {
       adjacencyBonus.gold += hubs * 2;
       notes.push(`+${hubs * 2} Gold (Nearby trade hubs)`);
@@ -160,9 +176,10 @@ export function computeTileYields(tile: HexTile, tiles: Record<HexKey, HexTile>)
     notes.push(`+${tiers} Gold (Development ${tile.development})`);
   }
 
-  const total = [base, resourceBonus, structureBonus, adjacencyBonus, developmentBonus].reduce(addYields, {
-    ...ZERO_YIELDS,
-  });
+  const total = [base, resourceBonus, structureBonus, adjacencyBonus, developmentBonus].reduce(
+    addYields,
+    { ...ZERO_YIELDS },
+  );
 
   return {
     total,
@@ -180,10 +197,37 @@ export function cloneMap(map: HexMapData): HexMapData {
   for (const [k, v] of Object.entries(map.tiles)) {
     tiles[k] = { ...v, riverEdges: [...v.riverEdges] };
   }
+  const dynasties: Record<string, Dynasty> = {};
+  for (const [k, v] of Object.entries(map.dynasties)) {
+    dynasties[k] = { ...v, legacies: [...v.legacies] };
+  }
+  const houses: Record<string, House> = {};
+  for (const [k, v] of Object.entries(map.houses)) {
+    houses[k] = { ...v };
+  }
+  const characters: Record<string, Character> = {};
+  for (const [k, v] of Object.entries(map.characters)) {
+    characters[k] = {
+      ...v,
+      spouseIds: [...v.spouseIds],
+      childIds: [...v.childIds],
+      attributes: { ...v.attributes },
+      traitIds: [...v.traitIds],
+      heldHexKeys: [...v.heldHexKeys],
+    };
+  }
+  const titles: Record<string, Title> = {};
+  for (const [k, v] of Object.entries(map.titles)) {
+    titles[k] = { ...v, hexKeys: [...v.hexKeys] };
+  }
   return {
     settings: { ...map.settings },
     tiles,
     owners: map.owners.map((o) => ({ ...o })),
+    dynasties,
+    houses,
+    characters,
+    titles,
   };
 }
 
@@ -191,13 +235,19 @@ export function serializeMap(map: HexMapData): string {
   return JSON.stringify(map, null, 2);
 }
 
-export function deserializeMap(raw: string): { ok: true; data: HexMapData } | { ok: false; error: string } {
+export function deserializeMap(
+  raw: string,
+): { ok: true; data: HexMapData } | { ok: false; error: string } {
   try {
     const parsed = JSON.parse(raw) as Partial<HexMapData>;
     if (!parsed || typeof parsed !== 'object') {
       return { ok: false, error: 'JSON root must be an object.' };
     }
-    if (!parsed.settings || typeof parsed.settings.width !== 'number' || typeof parsed.settings.height !== 'number') {
+    if (
+      !parsed.settings ||
+      typeof parsed.settings.width !== 'number' ||
+      typeof parsed.settings.height !== 'number'
+    ) {
       return { ok: false, error: 'Missing map settings (width/height).' };
     }
     if (!parsed.tiles || typeof parsed.tiles !== 'object') {
@@ -220,7 +270,9 @@ export function deserializeMap(raw: string): { ok: true; data: HexMapData } | { 
         resource: tile.resource && RESOURCE_MAP[tile.resource] ? tile.resource : 'none',
         structure: tile.structure && STRUCTURE_MAP[tile.structure] ? tile.structure : 'none',
         ownerId: tile.ownerId ?? null,
-        riverEdges: Array.isArray(tile.riverEdges) ? tile.riverEdges.filter((d) => typeof d === 'number' && d >= 0 && d < 6) : [],
+        riverEdges: Array.isArray(tile.riverEdges)
+          ? tile.riverEdges.filter((d) => typeof d === 'number' && d >= 0 && d < 6)
+          : [],
         name: typeof tile.name === 'string' ? tile.name : '',
         culture: typeof tile.culture === 'string' ? tile.culture : 'Unsettled',
         faith: typeof tile.faith === 'string' ? tile.faith : 'Old Roots',
@@ -228,6 +280,28 @@ export function deserializeMap(raw: string): { ok: true; data: HexMapData } | { 
         notes: typeof tile.notes === 'string' ? tile.notes : '',
       };
     }
+
+    const currentYear =
+      typeof parsed.settings.currentYear === 'number' ? parsed.settings.currentYear : 1066;
+
+    // Backwards compatibility: auto-seed dynastic graph if importing a v0.1 JSON map
+    const hasDynasties =
+      parsed.dynasties &&
+      parsed.houses &&
+      parsed.characters &&
+      parsed.titles &&
+      Object.keys(parsed.dynasties).length > 0;
+
+    const dynData = hasDynasties
+      ? {
+          dynasties: parsed.dynasties!,
+          houses: parsed.houses!,
+          characters: parsed.characters!,
+          titles: parsed.titles!,
+          owners,
+        }
+      : seedDynasticData(owners, normalizedTiles, currentYear);
+
     return {
       ok: true,
       data: {
@@ -236,10 +310,15 @@ export function deserializeMap(raw: string): { ok: true; data: HexMapData } | { 
           height: parsed.settings.height,
           seed: typeof parsed.settings.seed === 'number' ? parsed.settings.seed : 1,
           name: typeof parsed.settings.name === 'string' ? parsed.settings.name : 'Imported Map',
-          version: typeof parsed.settings.version === 'number' ? parsed.settings.version : 1,
+          version: 2,
+          currentYear,
         },
         tiles: normalizedTiles,
-        owners,
+        owners: dynData.owners,
+        dynasties: dynData.dynasties,
+        houses: dynData.houses,
+        characters: dynData.characters,
+        titles: dynData.titles,
       },
     };
   } catch (err) {

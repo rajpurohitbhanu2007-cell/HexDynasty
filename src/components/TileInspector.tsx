@@ -6,6 +6,7 @@ import {
   TERRAIN_LIST,
   TERRAIN_MAP,
 } from '../game/catalog';
+import { TIER_COLORS, TIER_LABELS } from '../game/dynastyData';
 import { computeTileYields } from '../game/mapStore';
 import type { HexMapData, HexTile } from '../game/types';
 
@@ -14,6 +15,7 @@ interface TileInspectorProps {
   selectedKey: string | null;
   onUpdateTile: (key: string, patch: Partial<HexTile>) => void;
   onToggleRiverEdge: (key: string, edge: number) => void;
+  onOpenCharacter: (charId: string) => void;
 }
 
 const EDGE_LABELS = ['E', 'SE', 'SW', 'W', 'NW', 'NE'];
@@ -23,6 +25,7 @@ export function TileInspector({
   selectedKey,
   onUpdateTile,
   onToggleRiverEdge,
+  onOpenCharacter,
 }: TileInspectorProps) {
   const tile = selectedKey ? map.tiles[selectedKey] : null;
 
@@ -268,9 +271,37 @@ export function TileInspector({
         </div>
         {owner && (
           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8 }}>
-            Placeholder Ruler: <strong style={{ color: owner.borderColor }}>{owner.rulerPlaceholder}</strong>
+            Realm: <strong style={{ color: owner.borderColor }}>{owner.name}</strong> ({owner.governmentTag})
           </div>
         )}
+        {(() => {
+          const linkedTitle = tile.titleId ? map.titles[tile.titleId] : null;
+          const holder = linkedTitle?.holderId ? map.characters[linkedTitle.holderId] : null;
+          const heir = linkedTitle?.heirId ? map.characters[linkedTitle.heirId] : null;
+          if (!linkedTitle && !owner?.primaryTitleId) return null;
+          const activeTitle = linkedTitle ?? (owner?.primaryTitleId ? map.titles[owner.primaryTitleId] : null);
+          const activeHolder = activeTitle?.holderId ? map.characters[activeTitle.holderId] : holder;
+          if (!activeTitle) return null;
+          return (
+            <div className="house-card" style={{ marginBottom: 8 }}>
+              <div style={{ fontWeight: 700, fontSize: 11.5, color: TIER_COLORS[activeTitle.tier] }}>
+                {activeTitle.name} ({TIER_LABELS[activeTitle.tier]})
+              </div>
+              <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                Holder: {activeHolder?.name ?? '—'} · Heir: {heir?.name ?? (activeTitle.heirId ? map.characters[activeTitle.heirId]?.name : '—') ?? '—'}
+              </div>
+              {activeHolder && (
+                <button
+                  className="btn btn-sm gold"
+                  style={{ marginTop: 6, width: '100%', justifyContent: 'center' }}
+                  onClick={() => onOpenCharacter(activeHolder.id)}
+                >
+                  Open Ruler &amp; Family Tree
+                </button>
+              )}
+            </div>
+          );
+        })()}
         <div className="grid-2">
           <div className="field">
             <div className="field-label">Culture</div>

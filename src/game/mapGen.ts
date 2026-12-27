@@ -1,4 +1,5 @@
 import { DEFAULT_OWNERS, RESOURCE_LIST, TERRAIN_MAP } from './catalog';
+import { seedDynasticData } from './dynastyData';
 import {
   getNeighborCoord,
   getOppositeDirection,
@@ -300,15 +301,23 @@ export function generateHexMap(width: number, height: number, seed: number): Hex
     }
   }
 
+  const currentYear = 1066;
+  const seeded = seedDynasticData(owners, tiles, currentYear);
+
   return {
     settings: {
       width,
       height,
       seed,
       name: `Realm #${seed % 10000}`,
-      version: 1,
+      version: 2,
+      currentYear,
     },
     tiles,
-    owners,
+    owners: seeded.owners,
+    dynasties: seeded.dynasties,
+    houses: seeded.houses,
+    characters: seeded.characters,
+    titles: seeded.titles,
   };
 }
