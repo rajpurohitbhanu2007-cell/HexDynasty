@@ -10,6 +10,7 @@ import {
   phaseIntrigue,
   type TurnContext,
 } from './simulation';
+import type { RngFn, TurnChange } from './turnChanges';
 import type { ActiveEventCard, ChronicleEntry, HexMapData } from './types';
 
 export interface PhaseStats {
@@ -23,6 +24,8 @@ export interface PhaseStats {
 export interface TurnResult {
   nextMap: HexMapData;
   newEntries: ChronicleEntry[];
+  /** Ephemeral per-turn audit log (NOT persisted in saves) */
+  changes: TurnChange[];
   summary: string;
   triggeredEvent: ActiveEventCard | null;
   phaseStats: PhaseStats;
@@ -47,6 +50,7 @@ export const TURN_PHASES = [
 export function runYearTurn(
   prev: HexMapData,
   focusDynastyId?: string,
+  rng: RngFn = Math.random,
 ): TurnResult {
   const map = cloneMap(prev);
   const year = map.settings.currentYear + 1;
@@ -56,7 +60,9 @@ export function runYearTurn(
     map,
     year,
     focusDynastyId,
+    rng,
     newEntries: [],
+    changes: [],
     births: 0,
     deaths: 0,
     successions: 0,
@@ -87,7 +93,7 @@ export function runYearTurn(
 
   // Phase 5: Autonomous AI turns, threat decay, coalitions & factions
   const entriesBeforeAi = ctx.newEntries.length;
-  const afterAi = runAutonomousAiAndFactions(ctx.map, focusDynastyId, ctx.newEntries);
+  const afterAi = runAutonomousAiAndFactions(ctx.map, focusDynastyId, ctx.newEntries, rng, ctx.changes);
   const aiEventsLogged = ctx.newEntries.length - entriesBeforeAi;
 
   // Phase 6: Crisis/interactive events & chronicle finalization
@@ -144,9 +150,9 @@ export function runYearTurn(
   if (
     !triggeredEvent &&
     focusId &&
-    ((nextYearsSince >= 2 && Math.random() < 0.45) || nextYearsSince >= 4)
+    ((nextYearsSince >= 2 && rng() < 0.45) || nextYearsSince >= 4)
   ) {
-    triggeredEvent = rollInteractiveEvent(afterAi, focusId);
+    triggeredEvent = rollInteractiveEvent(afterAi, focusId, rng);
     afterAi.yearsSinceEvent = triggeredEvent ? 0 : nextYearsSince;
   } else {
     afterAi.yearsSinceEvent = nextYearsSince;
@@ -154,7 +160,7 @@ export function runYearTurn(
 
   const yearSummary = `${ctx.births} birth(s), ${ctx.deaths} death(s), ${ctx.successions} succession(s)`;
   const yearHeader: ChronicleEntry = {
-    id: `yr_${year}_${Math.floor(Math.random() * 1_000_000)}`,
+    id: `yr_${year}_${Math.floor(rng() * 1_000_000)}`,
     year,
     category: 'year',
     title: `Year ${year}`,
@@ -178,6 +184,7 @@ export function runYearTurn(
   return {
     nextMap: synced,
     newEntries: [yearHeader, ...ctx.newEntries],
+    changes: ctx.changes,
     summary: `Year ${year}: ${yearSummary}`,
     triggeredEvent,
     phaseStats: {

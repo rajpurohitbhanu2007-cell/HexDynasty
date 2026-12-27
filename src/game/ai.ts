@@ -11,6 +11,7 @@ import {
   startScheme,
 } from './diplomacy';
 import { getEffectiveAttributes } from './dynastyData';
+import type { RngFn, TurnChange } from './turnChanges';
 import type { Character, ChronicleEntry, Faction, Gender, HexMapData } from './types';
 
 const THREAT_COALITION_THRESHOLD = 35;
@@ -18,13 +19,13 @@ const THREAT_COALITION_THRESHOLD = 35;
 const NOBLE_MALE = ['Alden', 'Bertram', 'Conrad', 'Darius', 'Ewan', 'Gideon', 'Hugh', 'Lionel', 'Miles', 'Reynold'];
 const NOBLE_FEMALE = ['Adela', 'Brigid', 'Celine', 'Eleanor', 'Gwen', 'Helena', 'Lydia', 'Margot', 'Nora', 'Rosalind'];
 
-function createLocalNobleSpouse(map: HexMapData, partner: Character, year: number): Character {
+function createLocalNobleSpouse(map: HexMapData, partner: Character, year: number, rng: RngFn): Character {
   const gender: Gender = partner.gender === 'male' ? 'female' : 'male';
   const pool = gender === 'male' ? NOBLE_MALE : NOBLE_FEMALE;
-  const first = pool[Math.floor(Math.random() * pool.length)];
+  const first = pool[Math.floor(rng() * pool.length)];
   const dynName = map.dynasties[partner.dynastyId]?.name ?? 'Realm';
-  const age = Math.max(18, Math.min(34, partner.age + Math.floor(Math.random() * 5) - 2));
-  const id = `chr_nob_${year}_${Math.floor(Math.random() * 1_000_000)}`;
+  const age = Math.max(18, Math.min(34, partner.age + Math.floor(rng() * 5) - 2));
+  const id = `chr_nob_${year}_${Math.floor(rng() * 1_000_000)}`;
   return {
     id,
     name: `${first} of ${dynName}`,
@@ -40,13 +41,13 @@ function createLocalNobleSpouse(map: HexMapData, partner: Character, year: numbe
     spouseIds: [partner.id],
     childIds: [],
     attributes: {
-      martial: 6 + Math.floor(Math.random() * 6),
-      stewardship: 7 + Math.floor(Math.random() * 6),
-      intrigue: 6 + Math.floor(Math.random() * 6),
-      diplomacy: 7 + Math.floor(Math.random() * 6),
-      learning: 6 + Math.floor(Math.random() * 6),
+      martial: 6 + Math.floor(rng() * 6),
+      stewardship: 7 + Math.floor(rng() * 6),
+      intrigue: 6 + Math.floor(rng() * 6),
+      diplomacy: 7 + Math.floor(rng() * 6),
+      learning: 6 + Math.floor(rng() * 6),
     },
-    traitIds: Math.random() < 0.35 ? ['patient'] : ['gregarious'],
+    traitIds: rng() < 0.35 ? ['patient'] : ['gregarious'],
     primaryTitleId: null,
     heldHexKeys: [],
     prestige: 35,
@@ -65,6 +66,8 @@ export function runAutonomousAiAndFactions(
   initialMap: HexMapData,
   playerDynastyId: string | undefined,
   entries: ChronicleEntry[],
+  rng: RngFn = Math.random,
+  changes?: TurnChange[],
 ): HexMapData {
   let map = initialMap;
   const year = map.settings.currentYear;
@@ -147,7 +150,7 @@ export function runAutonomousAiAndFactions(
       (c) => c.dynastyId === dyn.id && c.alive,
     ).length;
     const marryChance = livingCount <= 3 ? 0.55 : dyn.id === playerDynastyId ? 0.14 : 0.25;
-    if (Math.random() >= marryChance) continue;
+    if (rng() >= marryChance) continue;
 
     const bachelor = youngEligible[0];
     // First try an accepting foreign dynasty match
@@ -158,9 +161,10 @@ export function runAutonomousAiAndFactions(
         (c) => c.dynastyId === other.id && isMarriageEligible(map, c) && c.age >= 18 && c.age <= 40,
       );
       if (candidates.length === 0) continue;
-      const res = arrangeMarriage(map, bachelor.id, candidates[0].id);
+      const res = arrangeMarriage(map, bachelor.id, candidates[0].id, rng);
       if (res.ok) {
         map = res.nextMap;
+        changes?.push({ kind: 'alliance_formed', year, dynastyId: dyn.id, summary: res.message });
         married = true;
         break;
       }
@@ -168,7 +172,7 @@ export function runAutonomousAiAndFactions(
 
     // Fallback: marry a local minor noble of their own realm so the bloodline endures
     if (!married && livingCount <= 6) {
-      const spouse = createLocalNobleSpouse(map, bachelor, year);
+      const spouse = createLocalNobleSpouse(map, bachelor, year, rng);
       map.characters[spouse.id] = spouse;
       map.characters[bachelor.id].spouseIds.push(spouse.id);
       entries.push({
@@ -195,12 +199,13 @@ export function runAutonomousAiAndFactions(
 
     // A) AI Border War on existing favorable claim
     const myClaim = map.claims.find((c) => c.claimantDynastyId === dyn.id);
-    if (myClaim && Math.random() < 0.34) {
+    if (myClaim && rng() < 0.34) {
       const warCalc = previewWarPower(map, dyn.id, myClaim.targetDynastyId);
       if (warCalc.attackerTotalPower >= warCalc.defenderTotalPower * 0.9) {
-        const res = declareBorderWar(map, myClaim.id);
+        const res = declareBorderWar(map, myClaim.id, rng);
         if (res.ok) {
           map = res.nextMap;
+          changes?.push({ kind: 'war_resolved', year, dynastyId: dyn.id, hexKey: myClaim.hexKey, summary: res.message });
           continue;
         }
       }
@@ -210,7 +215,7 @@ export function runAutonomousAiAndFactions(
     if (
       dyn.treasury.gold >= CLAIM_GOLD_COST * 2.2 &&
       dyn.prestige >= CLAIM_PRESTIGE_COST * 2 &&
-      Math.random() < 0.22
+      rng() < 0.22
     ) {
       const targetDyn = [...others].sort(
         (a, b) => getOpinion(map, dyn.id, a.id) - getOpinion(map, dyn.id, b.id),
@@ -226,10 +231,11 @@ export function runAutonomousAiAndFactions(
             !map.claims.some((c) => c.hexKey === t.key && c.claimantDynastyId === dyn.id),
         );
         if (candidates.length > 0) {
-          const picked = candidates[Math.floor(Math.random() * candidates.length)];
-          const res = fabricateClaim(map, dyn.id, picked.key);
+          const picked = candidates[Math.floor(rng() * candidates.length)];
+          const res = fabricateClaim(map, dyn.id, picked.key, rng);
           if (res.ok) {
             map = res.nextMap;
+            changes?.push({ kind: 'claim_fabricated', year, dynastyId: dyn.id, hexKey: picked.key, summary: res.message });
             continue;
           }
         }
@@ -244,14 +250,14 @@ export function runAutonomousAiAndFactions(
       ruler.traitIds.includes('ambitious') ||
       ruler.traitIds.includes('deceitful') ||
       ruler.traitIds.includes('schemer');
-    if (!hasKill && isRuthless && Math.random() < 0.09) {
+    if (!hasKill && isRuthless && rng() < 0.09) {
       const rival = [...others].sort(
         (a, b) => getOpinion(map, dyn.id, a.id) - getOpinion(map, dyn.id, b.id),
       )[0];
       if (rival && getOpinion(map, dyn.id, rival.id) < 15) {
         const targetRuler = findRulerForDynasty(map, rival.id);
         if (targetRuler) {
-          const res = startScheme(map, 'assassinate', dyn.id, targetRuler.id);
+          const res = startScheme(map, 'assassinate', dyn.id, targetRuler.id, rng);
           if (res.ok) {
             map = res.nextMap;
             continue;
@@ -262,11 +268,11 @@ export function runAutonomousAiAndFactions(
 
     // D) AI Sway Scheme to improve diplomacy
     const hasSway = (map.schemes ?? []).some((s) => s.ownerDynastyId === dyn.id && s.type === 'sway');
-    if (!hasSway && Math.random() < 0.16) {
-      const friendlyTarget = others[Math.floor(Math.random() * others.length)];
+    if (!hasSway && rng() < 0.16) {
+      const friendlyTarget = others[Math.floor(rng() * others.length)];
       const tRuler = findRulerForDynasty(map, friendlyTarget.id);
       if (tRuler) {
-        const res = startScheme(map, 'sway', dyn.id, tRuler.id);
+        const res = startScheme(map, 'sway', dyn.id, tRuler.id, rng);
         if (res.ok) {
           map = res.nextMap;
         }
