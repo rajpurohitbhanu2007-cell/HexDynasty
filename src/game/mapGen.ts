@@ -310,7 +310,7 @@ export function generateHexMap(width: number, height: number, seed: number): Hex
       height,
       seed,
       name: `Realm #${seed % 10000}`,
-      version: 2,
+      version: 3,
       currentYear,
     },
     tiles,
@@ -319,5 +319,14 @@ export function generateHexMap(width: number, height: number, seed: number): Hex
     houses: seeded.houses,
     characters: seeded.characters,
     titles: seeded.titles,
+    chronicle: [
+      {
+        id: `yr_${currentYear}_init`,
+        year: currentYear,
+        category: 'year',
+        title: `Year ${currentYear}`,
+        detail: 'Chronicle opened. Advance the year to age characters, collect yields, and test succession.',
+      },
+    ],
   };
 }

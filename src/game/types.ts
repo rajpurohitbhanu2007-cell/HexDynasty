@@ -43,9 +43,33 @@ export type EditorTool = 'select' | 'paint' | 'eyedropper' | 'erase' | 'river';
 
 export type GovernmentType = 'feudal' | 'clan' | 'republic' | 'tribal' | 'theocracy';
 
+export type SuccessionLaw = 'primogeniture' | 'partition';
+
 export type TitleTier = 'barony' | 'county' | 'duchy' | 'kingdom' | 'empire';
 
 export type Gender = 'male' | 'female' | 'other';
+
+export type ChronicleCategory = 'year' | 'economy' | 'birth' | 'death' | 'succession' | 'event';
+
+export interface ChronicleEntry {
+  id: string;
+  year: number;
+  category: ChronicleCategory;
+  dynastyId?: string;
+  characterId?: string;
+  hexKey?: HexKey;
+  title: string;
+  detail: string;
+}
+
+export interface DynastyTreasury {
+  gold: number;
+  food: number;
+  levies: number;
+  lastGoldDelta: number;
+  lastFoodDelta: number;
+  lastPrestigeDelta: number;
+}
 
 export type HexKey = string; // `${q},${r}`
 
@@ -64,7 +88,9 @@ export interface Dynasty {
   prestige: number;
   renown: number;
   governmentTag: GovernmentType;
+  successionLaw: SuccessionLaw;
   legacies: string[];
+  treasury: DynastyTreasury;
 }
 
 /**
@@ -238,6 +264,7 @@ export interface HexMapData {
   houses: Record<string, House>;
   characters: Record<string, Character>;
   titles: Record<string, Title>;
+  chronicle: ChronicleEntry[];
 }
 
 export interface OverlayState {

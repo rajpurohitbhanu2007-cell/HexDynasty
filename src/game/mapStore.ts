@@ -199,7 +199,11 @@ export function cloneMap(map: HexMapData): HexMapData {
   }
   const dynasties: Record<string, Dynasty> = {};
   for (const [k, v] of Object.entries(map.dynasties)) {
-    dynasties[k] = { ...v, legacies: [...v.legacies] };
+    dynasties[k] = {
+      ...v,
+      legacies: [...v.legacies],
+      treasury: { ...v.treasury },
+    };
   }
   const houses: Record<string, House> = {};
   for (const [k, v] of Object.entries(map.houses)) {
@@ -228,6 +232,7 @@ export function cloneMap(map: HexMapData): HexMapData {
     houses,
     characters,
     titles,
+    chronicle: map.chronicle.map((c) => ({ ...c })),
   };
 }
 
@@ -302,6 +307,35 @@ export function deserializeMap(
         }
       : seedDynasticData(owners, normalizedTiles, currentYear);
 
+    // Normalize dynasty fields if importing a v0.2 JSON lacking treasury/successionLaw
+    const normalizedDynasties: Record<string, Dynasty> = {};
+    for (const [id, d] of Object.entries(dynData.dynasties)) {
+      normalizedDynasties[id] = {
+        ...d,
+        successionLaw: d.successionLaw === 'partition' ? 'partition' : 'primogeniture',
+        treasury: d.treasury ?? {
+          gold: 120,
+          food: 80,
+          levies: 250,
+          lastGoldDelta: 0,
+          lastFoodDelta: 0,
+          lastPrestigeDelta: 0,
+        },
+      };
+    }
+
+    const chronicle = Array.isArray(parsed.chronicle)
+      ? parsed.chronicle
+      : [
+          {
+            id: `yr_${currentYear}_init`,
+            year: currentYear,
+            category: 'year' as const,
+            title: `Year ${currentYear}`,
+            detail: 'Chronicle initialized.',
+          },
+        ];
+
     return {
       ok: true,
       data: {
@@ -310,15 +344,16 @@ export function deserializeMap(
           height: parsed.settings.height,
           seed: typeof parsed.settings.seed === 'number' ? parsed.settings.seed : 1,
           name: typeof parsed.settings.name === 'string' ? parsed.settings.name : 'Imported Map',
-          version: 2,
+          version: 3,
           currentYear,
         },
         tiles: normalizedTiles,
         owners: dynData.owners,
-        dynasties: dynData.dynasties,
+        dynasties: normalizedDynasties,
         houses: dynData.houses,
         characters: dynData.characters,
         titles: dynData.titles,
+        chronicle,
       },
     };
   } catch (err) {

@@ -362,7 +362,16 @@ export function seedDynasticData(
       prestige: 650 + (5 - idx) * 180,
       renown: 240 + (5 - idx) * 60,
       governmentTag: owner.governmentTag,
+      successionLaw: idx === 0 || idx === 2 ? 'partition' : 'primogeniture',
       legacies: bp.legacies,
+      treasury: {
+        gold: 120 + (5 - idx) * 25,
+        food: 80 + (5 - idx) * 12,
+        levies: 300 + (5 - idx) * 45,
+        lastGoldDelta: 0,
+        lastFoodDelta: 0,
+        lastPrestigeDelta: 0,
+      },
     };
 
     houses[mainHouseId] = {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChronicleDrawer } from './components/ChronicleDrawer';
 import { DynastyPanel } from './components/DynastyPanel';
 import { HexCanvas } from './components/HexCanvas';
 import { TileInspector } from './components/TileInspector';
@@ -21,6 +22,7 @@ import {
   getMapStats,
   serializeMap,
 } from './game/mapStore';
+import { advanceYear } from './game/simulation';
 import type {
   CameraState,
   Character,
@@ -33,6 +35,7 @@ import type {
   PaintLayer,
   ResourceType,
   StructureType,
+  SuccessionLaw,
   TerrainType,
 } from './game/types';
 
@@ -126,6 +129,7 @@ export default function App() {
   const [newMapModalOpen, setNewMapModalOpen] = useState(false);
   const [genSize, setGenSize] = useState<'small' | 'medium' | 'large'>('medium');
   const [genSeed, setGenSeed] = useState<string>('1066');
+  const [chronicleOpen, setChronicleOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
 
@@ -663,6 +667,41 @@ export default function App() {
     [pushSnapshot, showToast],
   );
 
+  const handleAdvanceYear = useCallback(
+    (years = 1) => {
+      pushSnapshot();
+      let working = mapRef.current;
+      let lastSummary = '';
+      for (let i = 0; i < years; i++) {
+        const res = advanceYear(working);
+        working = res.nextMap;
+        lastSummary = res.summary;
+      }
+      setMap(working);
+      showToast(years > 1 ? `Advanced +${years} years · ${lastSummary}` : lastSummary);
+    },
+    [pushSnapshot, showToast],
+  );
+
+  const handleChangeSuccessionLaw = useCallback(
+    (dynastyId: string, law: SuccessionLaw) => {
+      pushSnapshot();
+      setMap((prev) => {
+        const d = prev.dynasties[dynastyId];
+        if (!d) return prev;
+        return {
+          ...prev,
+          dynasties: {
+            ...prev.dynasties,
+            [dynastyId]: { ...d, successionLaw: law },
+          },
+        };
+      });
+      showToast(`Succession law set to ${law === 'partition' ? 'Partition' : 'Primogeniture'}`);
+    },
+    [pushSnapshot, showToast],
+  );
+
   const handleToggleTrait = useCallback(
     (charId: string, traitId: string) => {
       pushSnapshot();
@@ -738,12 +777,16 @@ export default function App() {
 
   const stats = useMemo(() => getMapStats(map), [map]);
   const hoveredTile = hoverKey ? map.tiles[hoverKey] : null;
+  const activeDynasty = map.dynasties[selectedDynastyId] ?? Object.values(map.dynasties)[0] ?? null;
 
   return (
-    <div className="app-shell">
+    <div className="app-shell-v3">
       <TopBar
         viewMode={viewMode}
         onViewModeChange={setViewMode}
+        currentYear={map.settings.currentYear}
+        activeDynasty={activeDynasty}
+        onAdvanceYear={handleAdvanceYear}
         activeTool={activeTool}
         onToolChange={setActiveTool}
         overlays={overlays}
@@ -834,6 +877,7 @@ export default function App() {
               setSelectedCharId(firstLiving?.id ?? Object.values(map.characters).find((c) => c.dynastyId === id)?.id ?? null);
             }}
             onSelectChar={setSelectedCharId}
+            onChangeSuccessionLaw={handleChangeSuccessionLaw}
             onFocusHex={handleFocusHex}
             onFocusOwner={handleFocusHexGroup}
             onToggleAlive={handleToggleAlive}
@@ -845,6 +889,14 @@ export default function App() {
           {toast && <div className="toast">{toast}</div>}
         </main>
       )}
+
+      <ChronicleDrawer
+        entries={map.chronicle}
+        open={chronicleOpen}
+        onToggleOpen={() => setChronicleOpen((v) => !v)}
+        onJumpCharacter={handleOpenCharacter}
+        onJumpHex={handleFocusHex}
+      />
 
       <footer className="statusbar">
         <div className="statusbar-group">

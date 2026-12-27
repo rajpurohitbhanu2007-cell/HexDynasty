@@ -15,6 +15,7 @@ import type {
   Gender,
   HexKey,
   HexMapData,
+  SuccessionLaw,
 } from '../game/types';
 import { FamilyTreeView } from './FamilyTreeView';
 
@@ -24,6 +25,7 @@ interface DynastyPanelProps {
   selectedCharId: string | null;
   onSelectDynasty: (id: string) => void;
   onSelectChar: (id: string) => void;
+  onChangeSuccessionLaw: (dynastyId: string, law: SuccessionLaw) => void;
   onFocusHex: (key: HexKey) => void;
   onFocusOwner: (ownerHexKeys: HexKey[]) => void;
   onToggleAlive: (charId: string) => void;
@@ -39,6 +41,7 @@ export function DynastyPanel({
   selectedCharId,
   onSelectDynasty,
   onSelectChar,
+  onChangeSuccessionLaw,
   onFocusHex,
   onFocusOwner,
   onToggleAlive,
@@ -259,6 +262,18 @@ export function DynastyPanel({
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <div className="banner-stat">
+              <span>Gold</span>
+              <strong style={{ color: '#f5cb54' }}>{dynasty.treasury.gold}</strong>
+            </div>
+            <div className="banner-stat">
+              <span>Food</span>
+              <strong style={{ color: '#7dd86d' }}>{dynasty.treasury.food}</strong>
+            </div>
+            <div className="banner-stat">
+              <span>Levies</span>
+              <strong style={{ color: '#e08989' }}>{dynasty.treasury.levies}</strong>
+            </div>
+            <div className="banner-stat">
               <span>Prestige</span>
               <strong>{dynasty.prestige}</strong>
             </div>
@@ -270,6 +285,16 @@ export function DynastyPanel({
               <span>Year</span>
               <strong>{map.settings.currentYear}</strong>
             </div>
+            <select
+              className="select"
+              style={{ width: 128 }}
+              value={dynasty.successionLaw}
+              onChange={(e) => onChangeSuccessionLaw(dynasty.id, e.target.value as SuccessionLaw)}
+              title="Succession Law applied when a ruler dies"
+            >
+              <option value="primogeniture">Primogeniture</option>
+              <option value="partition">Partition</option>
+            </select>
             <button
               className="btn gold"
               onClick={() => onFocusOwner(allDynastyHexes)}

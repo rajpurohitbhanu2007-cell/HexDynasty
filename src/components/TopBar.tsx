@@ -1,9 +1,12 @@
 import { useRef } from 'react';
-import type { EditorTool, OverlayState } from '../game/types';
+import type { Dynasty, EditorTool, OverlayState } from '../game/types';
 
 interface TopBarProps {
   viewMode: 'map' | 'dynasty';
   onViewModeChange: (mode: 'map' | 'dynasty') => void;
+  currentYear: number;
+  activeDynasty: Dynasty | null;
+  onAdvanceYear: (years: number) => void;
   activeTool: EditorTool;
   onToolChange: (tool: EditorTool) => void;
   overlays: OverlayState;
@@ -40,6 +43,9 @@ const OVERLAY_ITEMS: { id: keyof OverlayState; label: string }[] = [
 export function TopBar({
   viewMode,
   onViewModeChange,
+  currentYear,
+  activeDynasty,
+  onAdvanceYear,
   activeTool,
   onToolChange,
   overlays,
@@ -64,7 +70,7 @@ export function TopBar({
           <path d="M8.5 16h7" strokeLinecap="round" />
         </svg>
         <span className="brand-title">HexDynasty</span>
-        <span className="brand-sub">v0.2</span>
+        <span className="brand-sub">v0.3</span>
       </div>
 
       <div className="toolbar-group" aria-label="Workspace view">
@@ -82,6 +88,41 @@ export function TopBar({
             Dynasty &amp; Tree
           </button>
         </div>
+      </div>
+
+      <div className="toolbar-group" aria-label="Time simulation">
+        <span className="year-pill">Year {currentYear}</span>
+        <button
+          className="btn gold"
+          onClick={() => onAdvanceYear(1)}
+          title="Advance 1 year (ages, yields, births, mortality, succession)"
+        >
+          Next Year ▸
+        </button>
+        <button
+          className="btn btn-sm"
+          onClick={() => onAdvanceYear(5)}
+          title="Simulate 5 years quickly"
+        >
+          +5Y
+        </button>
+        {activeDynasty && (
+          <div className="res-strip" title={`Active dynasty: ${activeDynasty.name}`}>
+            <span style={{ color: '#f5cb54' }}>
+              G {activeDynasty.treasury.gold}
+              {activeDynasty.treasury.lastGoldDelta !== 0 && (
+                <small> ({activeDynasty.treasury.lastGoldDelta >= 0 ? '+' : ''}{activeDynasty.treasury.lastGoldDelta})</small>
+              )}
+            </span>
+            <span style={{ color: '#7dd86d' }}>
+              F {activeDynasty.treasury.food}
+              {activeDynasty.treasury.lastFoodDelta !== 0 && (
+                <small> ({activeDynasty.treasury.lastFoodDelta >= 0 ? '+' : ''}{activeDynasty.treasury.lastFoodDelta})</small>
+              )}
+            </span>
+            <span style={{ color: '#c8a2f2' }}>P {activeDynasty.prestige}</span>
+          </div>
+        )}
       </div>
 
       {viewMode === 'map' && (
