@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import { generateHexMap } from '../src/game/mapGen.ts';
 import { deserializeMap, serializeMap } from '../src/game/mapStore.ts';
 import { DEFAULT_RULESET, getDynastyRules, validateRuleset } from '../src/game/ruleset.ts';
-import { evaluateRealmModifiers } from '../src/game/modifiers.ts';
+import { evaluateRealmModifiers, inspectRealmModifiers } from '../src/game/modifiers.ts';
+import { getLargestContiguousCluster } from '../src/render/hexRenderer.ts';
 import { createSeededRng } from '../src/game/turnChanges.ts';
 import { runYearTurn } from '../src/game/turnManager.ts';
 import { applyEventChoice, resolveBelligerentSides, previewWarPower } from '../src/game/diplomacy.ts';
@@ -217,7 +218,34 @@ check(
   'phaseStoryArcs orphan-cleanup guard aborts dead-cast arcs cleanly',
 );
 
-// 8. Schema v6 user save compatibility check (if local save exists)
+// 8. Track B: inspectRealmModifiers active/unmet split & BFS largest cluster centroid
+const inspected = inspectRealmModifiers(getDynastyRules('republic', ['Harbor Guilds', 'Silver Tongues']), {
+  hasAlly: false,
+  threat: 0,
+  ownedStructures: new Set(['port']),
+  ownsRiverHex: false,
+});
+check(
+  inspected.active.some((m) => m.label === 'Harbor Guilds') &&
+    inspected.unmet.some((m) => m.label === 'Silver Tongues' && m.requirement?.includes('alliance')),
+  'inspectRealmModifiers cleanly separates active vs unmet conditional modifiers',
+);
+
+const fragMap = generateHexMap(12, 10, 999);
+for (const t of Object.values(fragMap.tiles)) t.ownerId = null;
+// Big cluster of 3 adjacent hexes + tiny disconnected exclave of 1 hex
+const keys = ['2,2', '3,2', '2,3', '8,6'];
+for (const k of keys) {
+  if (fragMap.tiles[k]) fragMap.tiles[k].ownerId = 'test_owner';
+}
+const bestCluster = getLargestContiguousCluster(fragMap.tiles, new Set(['test_owner']));
+check(
+  bestCluster.length === 3 && !bestCluster.some((t) => t.key === '8,6'),
+  'BFS getLargestContiguousCluster excludes disconnected exclaves',
+  `clusterSize=${bestCluster.length}`,
+);
+
+// 9. Schema v6 user save compatibility check (if local save exists)
 const savePath = 'save/hexdynasty-4207.json';
 if (fs.existsSync(savePath)) {
   const userRaw = fs.readFileSync(savePath, 'utf8');

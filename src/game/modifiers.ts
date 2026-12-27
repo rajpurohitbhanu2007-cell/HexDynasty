@@ -291,3 +291,51 @@ export function evaluateStatModifiers(
   }
   return result;
 }
+
+export interface InspectedModifier {
+  label: string;
+  effectText: string;
+  active: boolean;
+  requirement?: string;
+}
+
+export function describeModifierCondition(when: ModifierCondition | undefined): string | undefined {
+  if (!when) return undefined;
+  const parts: string[] = [];
+  if (when.ownsStructure) parts.push(`Owns ${when.ownsStructure}`);
+  if (when.hasAlly !== undefined) parts.push(when.hasAlly ? 'Active alliance' : 'No alliance');
+  if (when.minThreat !== undefined) parts.push(`Threat ≥ ${when.minThreat}`);
+  if (when.ownsRiverHex !== undefined) parts.push(when.ownsRiverHex ? 'Controls river hex' : 'Landlocked');
+  return parts.length > 0 ? `Requires: ${parts.join(', ')}` : undefined;
+}
+
+const METRIC_LABELS: Record<RealmMetricKey, string> = {
+  goldIncomePct: 'Gold',
+  levyModifierPct: 'Levies',
+  devGrowthPct: 'Dev Growth',
+  prestigePct: 'Prestige',
+};
+
+/**
+ * Returns every dynasty-level modifier broken into active vs. unmet
+ * so the UI can explain live conditional legacies transparently.
+ */
+export function inspectRealmModifiers(
+  rules: readonly ModifierRule[],
+  ctx: ModifierContext,
+): { active: InspectedModifier[]; unmet: InspectedModifier[] } {
+  const active: InspectedModifier[] = [];
+  const unmet: InspectedModifier[] = [];
+  const idx = new ModifierIndex(rules);
+  for (const r of idx.getByKind('realm_pct')) {
+    const item: InspectedModifier = {
+      label: r.label,
+      effectText: `${r.amount >= 0 ? '+' : ''}${r.amount}% ${METRIC_LABELS[r.metric]}`,
+      active: conditionMatches(r.when, ctx),
+      requirement: describeModifierCondition(r.when),
+    };
+    if (item.active) active.push(item);
+    else unmet.push(item);
+  }
+  return { active, unmet };
+}

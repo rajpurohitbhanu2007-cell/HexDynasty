@@ -323,12 +323,27 @@ export function HexCanvas({
               <span><i style={{ background: '#e0584e' }} /> Claim / Pact / Grudge</span>
               <span><i style={{ background: '#5e6d80' }} /> Neutral</span>
             </>
-          ) : (
+          ) : mapMode === 'government' ? (
             <>
               <span><i style={{ background: '#c44536' }} /> Feudal</span>
               <span><i style={{ background: '#2b9c7e' }} /> Republic</span>
               <span><i style={{ background: '#4e6e8e' }} /> Tribal</span>
               <span><i style={{ background: '#7a4b9e' }} /> Theocracy</span>
+            </>
+          ) : mapMode === 'yield' ? (
+            <>
+              <span><i style={{ background: '#44566e' }} /> Low (&lt;5)</span>
+              <span><i style={{ background: '#d0803e' }} /> Fair (5–7)</span>
+              <span><i style={{ background: '#e2bc44' }} /> Rich (8–11)</span>
+              <span><i style={{ background: '#38d384' }} /> Prime (12+)</span>
+            </>
+          ) : (
+            <>
+              <span><i style={{ background: '#4e6074' }} /> Calm (&lt;15)</span>
+              <span><i style={{ background: '#e2bc48' }} /> Wary (15–34)</span>
+              <span><i style={{ background: '#e87632' }} /> Threat (35–49)</span>
+              <span><i style={{ background: '#dc3830' }} /> Critical (50+)</span>
+              <span><i style={{ background: '#73c6f0' }} /> Coalition vs You</span>
             </>
           )}
         </div>

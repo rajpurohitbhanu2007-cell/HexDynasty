@@ -2,12 +2,16 @@
 
 A grand strategy prototype combining a **Civilization-style hexagonal grid** (tile properties, buildings, adjacency bonuses) with **Crusader Kings 3-style dynastic gameplay** (characters, houses, bloodlines, traits, governments, succession, and politics).
 
-## Current Milestone: v0.8 — Deterministic Turns, Event Registry & Conditional Modifiers
+## Current Milestone: v0.9 — Political Memory, Story Arcs, Yield/Threat Map Modes & Soak Gate
 
 Built with **Vite + React + TypeScript + HTML5 Canvas** with a headless simulation core in `src/game/`.
 
 ### Features
-- **Deterministic RNG & Turn Audit (`src/game/turnChanges.ts`, `src/game/turnManager.ts`)**: Injectable `createSeededRng(seed)` (100% reproducible 100-year runs!), centralized `resolveBelligerentSides` shared by previews & AI wars, and ephemeral in-memory `TurnChange[]` per turn (not persisted in saves).
+- **Permanent Regression Gate (`npm run test:soak`, `scripts/soak.ts`)**: Runs deterministic 100y/200y seed reproducibility checks, `validateRuleset()`, `firedEventIds` dead-ruler sweeping (never evicting `dyn:*` bloodline milestones), memory salience pruning, story-arc orphan cleanup, BFS cluster checks, conditional modifier assertions, and Schema v6 save checks.
+- **Political Memory & Story Arcs (`src/game/memory.ts`, `src/game/storyArcs.ts`)**: Structured favors, snubs, betrayals, war outcomes, and marriages (`salience: 1..3`, `opinionHint` kept strictly for weighting/UI so opinion never double-counts) driving bounded multi-beat arcs (*Border Vendetta*, *Shadow Over the Throne*, *Lean Harvests*) with orphan cleanup and memory-reactive events.
+- **Paradox-Style Map Modes & Cluster Labels (`src/render/hexRenderer.ts`, `src/components/TopBar.tsx`, `src/components/HexCanvas.tsx`)**: **`Terrain` | `Diplomatic` | `Government` | `Yield` | `Threat`** modes with legends, dashed coalition rings in Threat mode, and dynamic serif Dynasty labels anchored to each realm's **largest contiguous hex cluster** (BFS).
+- **Live Modifier & Ephemeral Turn Audit UI (`src/components/DynastyPanel.tsx`, `src/components/ChronicleDrawer.tsx`)**: Shows active (`✓`) vs. unmet (`○`) conditional modifiers with exact requirements, plus a **`Last Turn`** tab in the Chronicle Drawer displaying ephemeral in-memory `TurnChange[]` (accumulating all 5 years on `+5Y`, never persisted to saves).
+- **Deterministic RNG & Turn Audit (`src/game/turnChanges.ts`, `src/game/turnManager.ts`)**: Injectable `createSeededRng(seed)` (100% reproducible runs!), centralized `resolveBelligerentSides` shared by previews & AI wars, and ephemeral in-memory `TurnChange[]` per turn.
 - **Declarative Event Registry & Hex Filters (`src/game/eventRegistry.ts`)**: Wesnoth-inspired `matchOwnedHexes` location filters (river farms, mountain mines, ports) with weighted templates and scoped `onceScope: 'dynasty' | 'ruler'` milestones (`firedEventIds` capped at 200 keys, Schema v6 safe).
 - **Conditional Modifier Gates (`src/game/modifiers.ts`, `src/game/ruleset.ts`)**: OpenRA-inspired `when` conditions (`hasAlly`, `minThreat`, `ownsStructure`, `ownsRiverHex`) making *Fortress Builders*, *Harbor Guilds*, *Silver Tongues*, and *Monastic Order* react live to map and alliance state.
 - **Phased Turn Pipeline (`src/game/turnManager.ts`)**: Explicit 6-phase macro-first annual turn runner (`age_and_repair` → `economy` → `demographics` → `intrigue` → `ai_and_factions` → `events_and_finalize`) returning structured `PhaseStats`, completely decoupled from React/Canvas.

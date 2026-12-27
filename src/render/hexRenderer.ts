@@ -610,6 +610,46 @@ function drawStructureIcon(
   ctx.restore();
 }
 
+/**
+ * Finds the largest contiguous hex cluster owned by a set of ownerIds using BFS,
+ * so dynamic realm labels always anchor cleanly over the realm's core landmass.
+ */
+export function getLargestContiguousCluster(
+  tiles: Record<HexKey, HexTile>,
+  ownerIds: ReadonlySet<string>,
+): HexTile[] {
+  const visited = new Set<HexKey>();
+  let best: HexTile[] = [];
+
+  for (const tile of Object.values(tiles)) {
+    if (!tile.ownerId || !ownerIds.has(tile.ownerId) || visited.has(tile.key)) continue;
+    const cluster: HexTile[] = [];
+    const queue: HexTile[] = [tile];
+    visited.add(tile.key);
+
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      cluster.push(curr);
+      for (let d = 0; d < 6; d++) {
+        const nc = getNeighborCoord(curr.q, curr.r, d);
+        const nk = hexKey(nc.q, nc.r);
+        if (visited.has(nk)) continue;
+        const nt = tiles[nk];
+        if (nt && nt.ownerId && ownerIds.has(nt.ownerId)) {
+          visited.add(nk);
+          queue.push(nt);
+        }
+      }
+    }
+
+    if (cluster.length > best.length) {
+      best = cluster;
+    }
+  }
+
+  return best;
+}
+
 export function renderHexMap(ctx: CanvasRenderingContext2D, opts: RenderOptions): void {
   const {
     map,
@@ -695,8 +735,21 @@ export function renderHexMap(ctx: CanvasRenderingContext2D, opts: RenderOptions)
       ctx.fill();
     }
 
-    // Ownership / Diplomatic / Government tint overlay
-    if (tile.ownerId) {
+    // Ownership / Diplomatic / Government / Yield / Threat tint overlay
+    if (mapMode === 'yield' && !def.isWater) {
+      const y = computeTileYields(tile, map.tiles).total;
+      const score = y.food + y.gold + y.production;
+      const tint =
+        score >= 12
+          ? 'rgba(56, 211, 132, 0.58)'
+          : score >= 8
+            ? 'rgba(226, 188, 68, 0.52)'
+            : score >= 5
+              ? 'rgba(208, 128, 62, 0.44)'
+              : 'rgba(68, 86, 110, 0.42)';
+      ctx.fillStyle = tint;
+      ctx.fill();
+    } else if (tile.ownerId) {
       const owner = ownerMap.get(tile.ownerId);
       if (owner) {
         if (mapMode === 'diplomatic') {
@@ -713,6 +766,21 @@ export function renderHexMap(ctx: CanvasRenderingContext2D, opts: RenderOptions)
           ctx.fill();
         } else if (mapMode === 'government') {
           ctx.fillStyle = `${DEFAULT_RULESET.governments[owner.governmentTag].color}88`;
+          ctx.fill();
+        } else if (mapMode === 'threat') {
+          const d = owner.dynastyId ? map.dynasties[owner.dynastyId] : undefined;
+          const thr = d?.threat ?? 0;
+          const tint =
+            thr >= 50
+              ? 'rgba(220, 56, 48, 0.62)'
+              : thr >= 35
+                ? 'rgba(232, 118, 50, 0.56)'
+                : thr >= 15
+                  ? 'rgba(226, 188, 72, 0.44)'
+                  : pactSet.has(owner.dynastyId ?? '')
+                    ? 'rgba(116, 168, 224, 0.5)'
+                    : 'rgba(78, 96, 116, 0.36)';
+          ctx.fillStyle = tint;
           ctx.fill();
         } else if (overlays.ownerTint) {
           ctx.fillStyle = `${owner.color}40`;
@@ -831,13 +899,21 @@ export function renderHexMap(ctx: CanvasRenderingContext2D, opts: RenderOptions)
           ctx.moveTo(corners[c0].x, corners[c0].y);
           ctx.lineTo(corners[c1].x, corners[c1].y);
           ctx.stroke();
-          // House color border
-          ctx.strokeStyle = owner.borderColor;
-          ctx.lineWidth = 3;
+          // House color border (dashed highlight for coalition members in threat mode)
+          if (mapMode === 'threat' && owner.dynastyId && pactSet.has(owner.dynastyId)) {
+            ctx.setLineDash([7, 5]);
+            ctx.strokeStyle = '#73c6f0';
+            ctx.lineWidth = 3.4;
+          } else {
+            ctx.setLineDash([]);
+            ctx.strokeStyle = owner.borderColor;
+            ctx.lineWidth = mapMode === 'terrain' ? 3 : 3.6;
+          }
           ctx.beginPath();
           ctx.moveTo(corners[c0].x, corners[c0].y);
           ctx.lineTo(corners[c1].x, corners[c1].y);
           ctx.stroke();
+          ctx.setLineDash([]);
         }
       }
     }
@@ -955,6 +1031,39 @@ export function renderHexMap(ctx: CanvasRenderingContext2D, opts: RenderOptions)
       ctx.textBaseline = 'middle';
       ctx.fillText(tile.name, cx, ny + 0.3);
     }
+  }
+
+  // Pass 5b: Dynamic Dynasty Labels anchored to largest contiguous hex cluster (BFS)
+  if (camera.zoom < 1.38) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const dyn of Object.values(map.dynasties)) {
+      const ownerIds = new Set(map.owners.filter((o) => o.dynastyId === dyn.id).map((o) => o.id));
+      if (ownerIds.size === 0) continue;
+      const cluster = getLargestContiguousCluster(map.tiles, ownerIds);
+      if (cluster.length < 2) continue;
+
+      let sx = 0;
+      let sy = 0;
+      for (const ct of cluster) {
+        const p = axialToPixel(ct.q, ct.r, HEX_SIZE);
+        sx += p.x;
+        sy += p.y;
+      }
+      const lx = sx / cluster.length;
+      const ly = sy / cluster.length;
+      const fontSize = Math.round(Math.min(28, Math.max(13, 10 + Math.sqrt(cluster.length) * 3.1)));
+      const label = dyn.name.toUpperCase();
+
+      ctx.font = `700 ${fontSize}px Georgia, serif`;
+      ctx.lineWidth = Math.max(3, fontSize * 0.22);
+      ctx.strokeStyle = 'rgba(10, 14, 20, 0.86)';
+      ctx.strokeText(label, lx, ly);
+      ctx.fillStyle = mapMode === 'terrain' ? 'rgba(255, 244, 210, 0.72)' : 'rgba(255, 248, 224, 0.94)';
+      ctx.fillText(label, lx, ly);
+    }
+    ctx.restore();
   }
 
   // Pass 6: Hover / Brush Preview

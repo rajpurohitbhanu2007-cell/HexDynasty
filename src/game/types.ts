@@ -144,7 +144,7 @@ export type HexKey = string; // `${q},${r}`
 /**
  * Overarching bloodline / dynasty record.
  */
-export type MapMode = 'terrain' | 'diplomatic' | 'government';
+export type MapMode = 'terrain' | 'diplomatic' | 'government' | 'yield' | 'threat';
 
 export interface DefensivePact {
   id: string;

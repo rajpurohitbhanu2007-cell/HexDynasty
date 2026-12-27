@@ -35,6 +35,7 @@ import {
   serializeMap,
 } from './game/mapStore';
 import { runYearTurn } from './game/turnManager';
+import type { TurnChange } from './game/turnChanges';
 import type {
   ActiveEventCard,
   CameraState,
@@ -149,6 +150,8 @@ export default function App() {
   const [genSize, setGenSize] = useState<'small' | 'medium' | 'large'>('medium');
   const [genSeed, setGenSeed] = useState<string>('1066');
   const [chronicleOpen, setChronicleOpen] = useState<boolean>(false);
+  /** Strictly in-memory ephemeral audit trail for latest Next Year / +5Y batch */
+  const [lastTurnChanges, setLastTurnChanges] = useState<TurnChange[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
 
@@ -718,15 +721,18 @@ export default function App() {
       let working = mapRef.current;
       let lastSummary = '';
       let triggered: ActiveEventCard | null = null;
+      const combinedChanges: TurnChange[] = [];
       for (let i = 0; i < years; i++) {
         const res = runYearTurn(working, selectedDynastyId);
         working = res.nextMap;
         lastSummary = res.summary;
+        combinedChanges.push(...res.changes);
         if (res.triggeredEvent && !triggered) {
           triggered = res.triggeredEvent;
           // Pause multi-year simulation on interactive choice event
           if (years > 1) {
             setMap(working);
+            setLastTurnChanges(combinedChanges);
             setActiveEvent(triggered);
             showToast(`Event in Year ${working.settings.currentYear}: ${triggered.title}`);
             return;
@@ -734,6 +740,7 @@ export default function App() {
         }
       }
       setMap(working);
+      setLastTurnChanges(combinedChanges);
       if (triggered) {
         setActiveEvent(triggered);
       }
@@ -1081,6 +1088,7 @@ export default function App() {
 
       <ChronicleDrawer
         entries={map.chronicle}
+        lastTurnChanges={lastTurnChanges}
         open={chronicleOpen}
         onToggleOpen={() => setChronicleOpen((v) => !v)}
         onJumpCharacter={handleOpenCharacter}

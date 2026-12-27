@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { getAlliesForDynasty } from '../game/diplomacy';
 import { getRecentMemoriesForChar } from '../game/memory';
-import { DEFAULT_RULESET } from '../game/ruleset';
+import { inspectRealmModifiers } from '../game/modifiers';
+import { DEFAULT_RULESET, getDynastyRules } from '../game/ruleset';
 import { HeraldicCrest } from './HeraldicCrest';
 import {
   TIER_COLORS,
@@ -113,6 +114,23 @@ export function DynastyPanel({
   const charAllies = selectedChar ? getAlliesForDynasty(map, selectedChar.dynastyId) : [];
   const dynastyFactions = (map.factions ?? []).filter((f) => f.dynastyId === dynasty.id);
   const dynastyArcs = (map.activeArcs ?? []).filter((a) => a.dynastyId === dynasty.id);
+  const dynastyModStatus = useMemo(() => {
+    const ownerIds = new Set(map.owners.filter((o) => o.dynastyId === dynasty.id).map((o) => o.id));
+    const ownedStructures = new Set(
+      Object.values(map.tiles)
+        .filter((t) => t.ownerId && ownerIds.has(t.ownerId) && t.structure !== 'none')
+        .map((t) => t.structure),
+    );
+    const ownsRiverHex = Object.values(map.tiles).some(
+      (t) => t.ownerId && ownerIds.has(t.ownerId) && t.riverEdges.length > 0,
+    );
+    return inspectRealmModifiers(getDynastyRules(dynasty.governmentTag, dynasty.legacies), {
+      hasAlly: getAlliesForDynasty(map, dynasty.id).length > 0,
+      threat: dynasty.threat ?? 0,
+      ownedStructures,
+      ownsRiverHex,
+    });
+  }, [map, dynasty]);
   const charMemories = selectedChar
     ? getRecentMemoriesForChar(map, selectedChar.id, selectedChar.dynastyId, 5)
     : [];
@@ -336,13 +354,24 @@ export function DynastyPanel({
           >
             {DEFAULT_RULESET.governments[dynasty.governmentTag].label}
           </span>
-          {dynasty.legacies.map((leg) => (
+          {dynastyModStatus.active.map((m, idx) => (
             <span
-              key={leg}
+              key={`act_${idx}_${m.label}`}
               className="legacy-chip"
-              title={DEFAULT_RULESET.legacies[leg]?.summary ?? leg}
+              style={{ borderColor: '#68d391', color: '#c4f5d6' }}
+              title={m.requirement ? `Active (${m.requirement})` : 'Always active'}
             >
-              {leg}
+              ✓ {m.label} ({m.effectText})
+            </span>
+          ))}
+          {dynastyModStatus.unmet.map((m, idx) => (
+            <span
+              key={`unm_${idx}_${m.label}`}
+              className="trait-chip"
+              style={{ borderColor: 'rgba(152,164,179,0.45)', color: 'var(--text-dim)' }}
+              title={m.requirement ?? 'Requirement not met'}
+            >
+              ○ {m.label} ({m.requirement ?? 'Unmet'})
             </span>
           ))}
           {dynasty.threat > 0 && (

@@ -78,7 +78,7 @@ export function TopBar({
           <path d="M8.5 16h7" strokeLinecap="round" />
         </svg>
         <span className="brand-title">HexDynasty</span>
-        <span className="brand-sub">v0.8</span>
+        <span className="brand-sub">v0.9</span>
       </div>
 
       <div className="toolbar-group" aria-label="Workspace view">
@@ -173,7 +173,7 @@ export function TopBar({
           </div>
 
           <div className="toolbar-group" aria-label="Map mode">
-            {(['terrain', 'diplomatic', 'government'] as const).map((m) => (
+            {(['terrain', 'diplomatic', 'government', 'yield', 'threat'] as const).map((m) => (
               <button
                 key={m}
                 className={`overlay-chip ${mapMode === m ? 'active' : ''}`}

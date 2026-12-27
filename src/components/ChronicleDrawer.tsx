@@ -1,16 +1,19 @@
 import { useMemo, useState } from 'react';
+import type { TurnChange } from '../game/turnChanges';
 import type { ChronicleCategory, ChronicleEntry } from '../game/types';
 
 interface ChronicleDrawerProps {
   entries: ChronicleEntry[];
+  lastTurnChanges: TurnChange[];
   open: boolean;
   onToggleOpen: () => void;
   onJumpCharacter: (charId: string) => void;
   onJumpHex: (hexKey: string) => void;
 }
 
-const FILTER_TABS: { id: 'all' | ChronicleCategory; label: string }[] = [
+const FILTER_TABS: { id: 'all' | 'last_turn' | ChronicleCategory; label: string }[] = [
   { id: 'all', label: 'All' },
+  { id: 'last_turn', label: 'Last Turn' },
   { id: 'war', label: 'War' },
   { id: 'diplomacy', label: 'Diplomacy' },
   { id: 'succession', label: 'Succession' },
@@ -33,15 +36,16 @@ const CATEGORY_COLORS: Record<ChronicleCategory, string> = {
 
 export function ChronicleDrawer({
   entries,
+  lastTurnChanges,
   open,
   onToggleOpen,
   onJumpCharacter,
   onJumpHex,
 }: ChronicleDrawerProps) {
-  const [filter, setFilter] = useState<'all' | ChronicleCategory>('all');
+  const [filter, setFilter] = useState<'all' | 'last_turn' | ChronicleCategory>('all');
 
   const filtered = useMemo(() => {
-    if (filter === 'all') return entries;
+    if (filter === 'all' || filter === 'last_turn') return entries;
     return entries.filter((e) => e.category === filter || e.category === 'year');
   }, [entries, filter]);
 
@@ -57,7 +61,9 @@ export function ChronicleDrawer({
           <span className="chronicle-title">
             {open ? '▾' : '▸'} Chronicle Log
           </span>
-          <span className="chronicle-count">{entries.filter((e) => e.category !== 'year').length}</span>
+          <span className="chronicle-count">
+            {lastTurnChanges.length > 0 ? `+${lastTurnChanges.length} chg` : entries.filter((e) => e.category !== 'year').length}
+          </span>
           {latestHeadline && (
             <span className="chronicle-preview">
               <strong style={{ color: CATEGORY_COLORS[latestHeadline.category] }}>
@@ -89,7 +95,40 @@ export function ChronicleDrawer({
 
       {open && (
         <div className="chronicle-body">
-          {filtered.length === 0 ? (
+          {filter === 'last_turn' ? (
+            lastTurnChanges.length === 0 ? (
+              <div className="empty-state" style={{ padding: 14 }}>
+                Advance a year (or +5Y) to inspect ephemeral in-memory state changes.
+              </div>
+            ) : (
+              lastTurnChanges.map((chg, idx) => (
+                <div key={`${chg.kind}_${chg.year}_${idx}`} className="chronicle-entry">
+                  <span
+                    className="chronicle-badge"
+                    style={{ borderColor: '#f2cf72', color: '#f2cf72', width: 'auto', padding: '2px 6px' }}
+                  >
+                    {chg.kind.replace(/_/g, ' ')}
+                  </span>
+                  <span className="chronicle-year-num">{chg.year}</span>
+                  <div style={{ flex: 1, minWidth: 0, fontSize: 11.5, color: 'var(--text)' }}>
+                    {chg.summary}
+                  </div>
+                  <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                    {chg.characterId && (
+                      <button className="btn btn-sm" onClick={() => onJumpCharacter(chg.characterId!)}>
+                        Person
+                      </button>
+                    )}
+                    {chg.hexKey && (
+                      <button className="btn btn-sm" onClick={() => onJumpHex(chg.hexKey!)}>
+                        Hex
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )
+          ) : filtered.length === 0 ? (
             <div className="empty-state" style={{ padding: 14 }}>
               No chronicle entries match this filter yet.
             </div>
