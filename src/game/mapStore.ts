@@ -1,0 +1,269 @@
+import { RESOURCE_MAP, STRUCTURE_MAP, TERRAIN_MAP, ZERO_YIELDS } from './catalog';
+import { getNeighborCoord, hexKey } from './hexMath';
+import type { HexKey, HexMapData, HexTile, HexYields, YieldBreakdown } from './types';
+
+function addYields(a: HexYields, b: HexYields): HexYields {
+  return {
+    food: a.food + b.food,
+    gold: a.gold + b.gold,
+    production: a.production + b.production,
+    levies: a.levies + b.levies,
+    prestige: a.prestige + b.prestige,
+    defense: a.defense + b.defense,
+  };
+}
+
+export function computeTileYields(tile: HexTile, tiles: Record<HexKey, HexTile>): YieldBreakdown {
+  const terrainDef = TERRAIN_MAP[tile.terrain];
+  const resourceDef = RESOURCE_MAP[tile.resource];
+  const structureDef = STRUCTURE_MAP[tile.structure];
+
+  const base: HexYields = { ...terrainDef.baseYields };
+  const resourceBonus: HexYields = { ...resourceDef.yields };
+  const structureBonus: HexYields = { ...structureDef.yields, defense: structureDef.yields.defense + tile.fortLevel };
+  const adjacencyBonus: HexYields = { ...ZERO_YIELDS };
+  const developmentBonus: HexYields = { ...ZERO_YIELDS };
+  const notes: string[] = [];
+
+  const neighbors: HexTile[] = [];
+  for (let d = 0; d < 6; d++) {
+    const nc = getNeighborCoord(tile.q, tile.r, d);
+    const nt = tiles[hexKey(nc.q, nc.r)];
+    if (nt) neighbors.push(nt);
+  }
+
+  const hasRiver = tile.riverEdges.length > 0;
+
+  if (tile.structure === 'farm') {
+    if (hasRiver) {
+      adjacencyBonus.food += 1;
+      notes.push('+1 Food (River irrigation)');
+    }
+    if (tile.resource === 'wheat') {
+      adjacencyBonus.food += 1;
+      notes.push('+1 Food (Wheat synergy)');
+    }
+    const adjFarms = neighbors.filter((n) => n.structure === 'farm').length;
+    if (adjFarms > 0) {
+      adjacencyBonus.food += Math.min(2, adjFarms);
+      notes.push(`+${Math.min(2, adjFarms)} Food (Adjacent farms)`);
+    }
+  }
+
+  if (tile.structure === 'mine') {
+    const rocky = neighbors.filter((n) => n.terrain === 'mountain' || n.terrain === 'hills').length;
+    if (rocky > 0) {
+      adjacencyBonus.production += Math.min(3, rocky);
+      adjacencyBonus.gold += Math.min(2, rocky);
+      notes.push(`+${Math.min(3, rocky)} Prod / +${Math.min(2, rocky)} Gold (Mountain/Hill ridge)`);
+    }
+  }
+
+  if (tile.structure === 'lumber_mill') {
+    const woods = neighbors.filter((n) => n.terrain === 'forest').length;
+    if (woods > 0) {
+      adjacencyBonus.production += Math.min(3, woods);
+      notes.push(`+${Math.min(3, woods)} Prod (Adjacent forests)`);
+    }
+    if (hasRiver) {
+      adjacencyBonus.production += 1;
+      notes.push('+1 Prod (River timber drive)');
+    }
+  }
+
+  if (tile.structure === 'market') {
+    const hubs = neighbors.filter((n) => n.structure === 'city' || n.structure === 'port' || n.structure === 'village').length;
+    if (hubs > 0) {
+      adjacencyBonus.gold += hubs * 2;
+      notes.push(`+${hubs * 2} Gold (Nearby trade hubs)`);
+    }
+    if (hasRiver) {
+      adjacencyBonus.gold += 2;
+      notes.push('+2 Gold (River trade)');
+    }
+  }
+
+  if (tile.structure === 'city') {
+    const perks = neighbors.filter((n) => n.structure === 'market' || n.structure === 'port').length;
+    if (perks > 0) {
+      adjacencyBonus.gold += perks * 2;
+      notes.push(`+${perks * 2} Gold (Guild & harbor links)`);
+    }
+    if (hasRiver) {
+      adjacencyBonus.gold += 2;
+      notes.push('+2 Gold (Riverfront city)');
+    }
+  }
+
+  if (tile.structure === 'village') {
+    const farms = neighbors.filter((n) => n.structure === 'farm').length;
+    if (farms > 0) {
+      adjacencyBonus.food += farms;
+      notes.push(`+${farms} Food (Surrounding farms)`);
+    }
+  }
+
+  if (tile.structure === 'castle') {
+    if (tile.terrain === 'hills' || tile.terrain === 'mountain') {
+      adjacencyBonus.defense += 2;
+      notes.push('+2 Defense (High ground keep)');
+    }
+    if (hasRiver) {
+      adjacencyBonus.defense += 2;
+      notes.push('+2 Defense (River moat)');
+    }
+  }
+
+  if (tile.structure === 'temple') {
+    const sacred = neighbors.filter((n) => n.structure === 'wonder' || n.structure === 'city').length;
+    if (sacred > 0) {
+      adjacencyBonus.prestige += sacred * 2;
+      notes.push(`+${sacred * 2} Prestige (Pilgrimage links)`);
+    }
+  }
+
+  if (tile.structure === 'port') {
+    const coastalLinks = neighbors.filter((n) => n.terrain === 'coast' || n.structure === 'city').length;
+    if (coastalLinks > 0) {
+      const bonus = Math.min(4, coastalLinks);
+      adjacencyBonus.gold += bonus * 2;
+      notes.push(`+${bonus * 2} Gold (Sea lanes)`);
+    }
+  }
+
+  if (tile.structure === 'watchtower') {
+    const frontier = neighbors.some((n) => n.ownerId && n.ownerId !== tile.ownerId);
+    if (frontier) {
+      adjacencyBonus.defense += 2;
+      notes.push('+2 Defense (Frontier watch)');
+    }
+    if (tile.terrain === 'hills' || tile.terrain === 'mountain') {
+      adjacencyBonus.defense += 1;
+      notes.push('+1 Defense (Vantage point)');
+    }
+  }
+
+  if (tile.structure === 'wonder') {
+    const awe = neighbors.filter((n) => n.structure === 'city' || n.structure === 'temple').length;
+    if (awe > 0) {
+      adjacencyBonus.prestige += awe * 2;
+      notes.push(`+${awe * 2} Prestige (Pilgrimage center)`);
+    }
+  }
+
+  // CK3-style Development scaling on land tiles
+  if (!terrainDef.isWater && tile.development >= 25) {
+    const tiers = Math.floor(tile.development / 25);
+    developmentBonus.gold += tiers;
+    if (tile.development >= 50) developmentBonus.levies += 1;
+    if (tile.development >= 75) developmentBonus.production += 1;
+    notes.push(`+${tiers} Gold (Development ${tile.development})`);
+  }
+
+  const total = [base, resourceBonus, structureBonus, adjacencyBonus, developmentBonus].reduce(addYields, {
+    ...ZERO_YIELDS,
+  });
+
+  return {
+    total,
+    base,
+    resourceBonus,
+    structureBonus,
+    adjacencyBonus,
+    developmentBonus,
+    notes,
+  };
+}
+
+export function cloneMap(map: HexMapData): HexMapData {
+  const tiles: Record<HexKey, HexTile> = {};
+  for (const [k, v] of Object.entries(map.tiles)) {
+    tiles[k] = { ...v, riverEdges: [...v.riverEdges] };
+  }
+  return {
+    settings: { ...map.settings },
+    tiles,
+    owners: map.owners.map((o) => ({ ...o })),
+  };
+}
+
+export function serializeMap(map: HexMapData): string {
+  return JSON.stringify(map, null, 2);
+}
+
+export function deserializeMap(raw: string): { ok: true; data: HexMapData } | { ok: false; error: string } {
+  try {
+    const parsed = JSON.parse(raw) as Partial<HexMapData>;
+    if (!parsed || typeof parsed !== 'object') {
+      return { ok: false, error: 'JSON root must be an object.' };
+    }
+    if (!parsed.settings || typeof parsed.settings.width !== 'number' || typeof parsed.settings.height !== 'number') {
+      return { ok: false, error: 'Missing map settings (width/height).' };
+    }
+    if (!parsed.tiles || typeof parsed.tiles !== 'object') {
+      return { ok: false, error: 'Missing tiles dictionary.' };
+    }
+    const owners = Array.isArray(parsed.owners) ? parsed.owners : [];
+    const normalizedTiles: Record<HexKey, HexTile> = {};
+    for (const [key, tile] of Object.entries(parsed.tiles)) {
+      if (!tile || typeof tile.q !== 'number' || typeof tile.r !== 'number') continue;
+      normalizedTiles[key] = {
+        key,
+        q: tile.q,
+        r: tile.r,
+        terrain: tile.terrain && TERRAIN_MAP[tile.terrain] ? tile.terrain : 'grassland',
+        elevation: typeof tile.elevation === 'number' ? tile.elevation : 30,
+        fertility: typeof tile.fertility === 'number' ? tile.fertility : 50,
+        wealth: typeof tile.wealth === 'number' ? tile.wealth : 40,
+        development: typeof tile.development === 'number' ? tile.development : 10,
+        fortLevel: typeof tile.fortLevel === 'number' ? tile.fortLevel : 0,
+        resource: tile.resource && RESOURCE_MAP[tile.resource] ? tile.resource : 'none',
+        structure: tile.structure && STRUCTURE_MAP[tile.structure] ? tile.structure : 'none',
+        ownerId: tile.ownerId ?? null,
+        riverEdges: Array.isArray(tile.riverEdges) ? tile.riverEdges.filter((d) => typeof d === 'number' && d >= 0 && d < 6) : [],
+        name: typeof tile.name === 'string' ? tile.name : '',
+        culture: typeof tile.culture === 'string' ? tile.culture : 'Unsettled',
+        faith: typeof tile.faith === 'string' ? tile.faith : 'Old Roots',
+        titleId: typeof tile.titleId === 'string' ? tile.titleId : null,
+        notes: typeof tile.notes === 'string' ? tile.notes : '',
+      };
+    }
+    return {
+      ok: true,
+      data: {
+        settings: {
+          width: parsed.settings.width,
+          height: parsed.settings.height,
+          seed: typeof parsed.settings.seed === 'number' ? parsed.settings.seed : 1,
+          name: typeof parsed.settings.name === 'string' ? parsed.settings.name : 'Imported Map',
+          version: typeof parsed.settings.version === 'number' ? parsed.settings.version : 1,
+        },
+        tiles: normalizedTiles,
+        owners,
+      },
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Invalid JSON file.' };
+  }
+}
+
+export function getMapStats(map: HexMapData): {
+  totalHexes: number;
+  landHexes: number;
+  claimedHexes: number;
+  structures: number;
+  resources: number;
+} {
+  let landHexes = 0;
+  let claimedHexes = 0;
+  let structures = 0;
+  let resources = 0;
+  const list = Object.values(map.tiles);
+  for (const t of list) {
+    if (!TERRAIN_MAP[t.terrain].isWater) landHexes++;
+    if (t.ownerId) claimedHexes++;
+    if (t.structure !== 'none') structures++;
+    if (t.resource !== 'none') resources++;
+  }
+  return { totalHexes: list.length, landHexes, claimedHexes, structures, resources };
+}
